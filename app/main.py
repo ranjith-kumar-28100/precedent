@@ -550,6 +550,50 @@ def memory_recall(req: RecallReq):
     return memory.explore_recall(config.BANK_ID, req.query, req.vendor_id, req.as_of, req.limit)
 
 
+class CreateUserReq(BaseModel):
+    username: str = Field(min_length=3, max_length=40)
+    display_name: str | None = None
+    password: str = Field(min_length=10, max_length=200)
+    role: str = Field(pattern="^(viewer|negotiator|admin)$")
+
+
+class UpdateUserReq(BaseModel):
+    role: str | None = Field(None, pattern="^(viewer|negotiator|admin)$")
+    is_active: bool | None = None
+
+
+@app.get("/api/admin/users")
+def list_users_route(_: None = auth.require_role("admin")):
+    return auth.list_users()
+
+
+@app.post("/api/admin/users")
+def create_user_route(req: CreateUserReq, request: Request, _: None = auth.require_role("admin")):
+    who = getattr(request.state, "user", None)
+    try:
+        auth.create_user(req.username, req.password, req.display_name, req.role,
+                          created_by=who["id"] if who else None)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"created": True}
+
+
+@app.patch("/api/admin/users/{user_id}")
+def update_user_route(user_id: int, req: UpdateUserReq, request: Request, _: None = auth.require_role("admin")):
+    me = request.state.user
+    if me and user_id == me["id"] and (req.role not in (None, "admin") or req.is_active is False):
+        raise HTTPException(400, "you can't demote or deactivate your own account")
+    if auth.user_by_id(user_id) is None:
+        raise HTTPException(404, "unknown user")
+    auth.update_user(user_id, role=req.role, is_active=req.is_active)
+    return {"updated": True}
+
+
+@app.get("/api/admin/logins")
+def recent_logins_route(limit: int = 50, _: None = auth.require_role("admin")):
+    return auth.recent_logins(limit)
+
+
 DIST = config.WEB_DIR / "dist"
 if (DIST / "assets").is_dir():
     app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")

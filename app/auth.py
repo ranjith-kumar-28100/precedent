@@ -87,6 +87,45 @@ def user_count() -> int:
         return conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
 
 
+def _user_row(row) -> dict:
+    return {"id": row[0], "username": row[1], "display_name": row[2], "role": row[3],
+            "is_active": row[4], "created_at": row[5]}
+
+
+def list_users() -> list[dict]:
+    with db.pool().connection() as conn:
+        rows = conn.execute("""SELECT id, username, display_name, role, is_active, created_at
+                                FROM users ORDER BY id""").fetchall()
+    return [_user_row(r) for r in rows]
+
+
+def user_by_id(user_id: int) -> dict | None:
+    with db.pool().connection() as conn:
+        row = conn.execute("""SELECT id, username, display_name, role, is_active, created_at
+                               FROM users WHERE id = %s""", (user_id,)).fetchone()
+    return _user_row(row) if row else None
+
+
+def update_user(user_id: int, *, role: str | None = None, is_active: bool | None = None) -> None:
+    """Admin edit of another user's role and/or active flag. Deactivating also kills their sessions
+    and refresh tokens, so the change takes effect immediately rather than at next expiry."""
+    with db.pool().connection() as conn:
+        if role is not None:
+            conn.execute("UPDATE users SET role = %s WHERE id = %s", (role, user_id))
+        if is_active is not None:
+            conn.execute("UPDATE users SET is_active = %s WHERE id = %s", (is_active, user_id))
+            if is_active is False:
+                conn.execute("DELETE FROM sessions WHERE user_id = %s", (user_id,))
+                conn.execute("DELETE FROM refresh_tokens WHERE user_id = %s", (user_id,))
+
+
+def recent_logins(limit: int = 50) -> list[dict]:
+    with db.pool().connection() as conn:
+        rows = conn.execute("""SELECT username, ip, success, at FROM login_attempts
+                                ORDER BY at DESC LIMIT %s""", (limit,)).fetchall()
+    return [{"username": r[0], "ip": r[1], "success": r[2], "at": r[3]} for r in rows]
+
+
 # ---- throttling --------------------------------------------------------------------------------
 def _key(username: str, ip: str) -> tuple[str, str]:
     return username.strip().lower(), ip or "?"
