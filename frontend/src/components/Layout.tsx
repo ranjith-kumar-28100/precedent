@@ -118,7 +118,13 @@ function SignedIn() {
   return (
     <div className="flex items-center gap-2 rounded-lg border border-line px-2.5 py-2 text-xs">
       <UserRound size={14} className="shrink-0 text-muted" aria-hidden />
-      <div className="min-w-0 flex-1"><div className="truncate font-medium text-fg">{user.display_name}</div><div className="truncate text-2xs text-muted">signed in</div></div>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5">
+          <span className="truncate font-medium text-fg">{user.display_name}</span>
+          <Badge tone="neutral">{user.role[0].toUpperCase() + user.role.slice(1)}</Badge>
+        </div>
+        <div className="truncate text-2xs text-muted">signed in</div>
+      </div>
       <button onClick={signOut} className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-2xs font-medium text-muted hover:bg-subtle hover:text-fg"><LogOut size={12} />Sign out</button>
     </div>
   )

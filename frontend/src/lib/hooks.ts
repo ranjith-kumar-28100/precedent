@@ -49,6 +49,9 @@ export type AppData = {
   /** Signed-in user when sign-in is enabled. */
   user?: AuthUser | null
   signOut?: () => void
+  role?: AuthUser['role']
+  canAct: boolean
+  isAdmin: boolean
 }
-export const AppCtx = createContext<AppData>({ vendors: [], vendorName: (id) => id ?? '', health: null, refreshHealth: () => {}, refreshVendors: () => {} })
+export const AppCtx = createContext<AppData>({ vendors: [], vendorName: (id) => id ?? '', health: null, refreshHealth: () => {}, refreshVendors: () => {}, canAct: true, isAdmin: false })
 export const useAppData = () => useContext(AppCtx)

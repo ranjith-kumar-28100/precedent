@@ -3,6 +3,7 @@ import { Layout, NAV, type Route } from './components/Layout'
 import { AppCtx, useApi } from './lib/hooks'
 import { ApiError, api } from './lib/api'
 import type { AuthMe, AuthUser, Health, Vendor } from './lib/types'
+import { ErrorBanner } from './components/ui'
 import Login from './pages/Login'
 import Activity from './pages/Activity'
 import BriefPage from './pages/Brief'
@@ -48,6 +49,14 @@ function Shell({ user, signOut }: { user: AuthUser | null; signOut?: () => void 
   const go = useCallback((r: Route) => setRoute(r), [])
   useEffect(() => { window.scrollTo(0, 0) }, [route])
 
+  const [forbidden, setForbidden] = useState<string | null>(null)
+  useEffect(() => {
+    const on = (e: Event) => setForbidden((e as CustomEvent<string>).detail)
+    addEventListener('precedent:forbidden', on)
+    return () => removeEventListener('precedent:forbidden', on)
+  }, [])
+  useEffect(() => { setForbidden(null) }, [route])
+
   const vendors = useApi<Vendor[]>('/vendors')
   const health = useApi<Health>('/health')
   // Refresh status (spend, ledger counts) every 5 s and on every screen change; the health endpoint never calls the LLM.
@@ -60,12 +69,16 @@ function Shell({ user, signOut }: { user: AuthUser | null; signOut?: () => void 
   const ctx = useMemo(() => {
     const list = vendors.data ?? []
     const byId = new Map(list.map((v) => [v.id, v.name]))
-    return { vendors: list, vendorName: (id: string | null | undefined) => (id ? byId.get(id) ?? id : 'All vendors'), health: health.data, refreshHealth: health.reload, refreshVendors: vendors.reload, user, signOut }
+    return {
+      vendors: list, vendorName: (id: string | null | undefined) => (id ? byId.get(id) ?? id : 'All vendors'), health: health.data, refreshHealth: health.reload, refreshVendors: vendors.reload, user, signOut,
+      role: user?.role, canAct: !user || user.role !== 'viewer', isAdmin: user?.role === 'admin',
+    }
   }, [vendors.data, vendors.reload, health.data, health.reload, user, signOut])
 
   return (
     <AppCtx.Provider value={ctx}>
       <Layout route={route} go={go}>
+        {forbidden && <ErrorBanner error={forbidden} onRetry={() => setForbidden(null)} />}
         {route === 'brief' && <BriefPage />}
         {route === 'vendor' && <VendorMemory />}
         {route === 'explorer' && <Explorer />}
