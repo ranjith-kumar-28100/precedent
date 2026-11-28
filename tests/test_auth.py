@@ -10,7 +10,7 @@ PW = "correct horse battery"
 @pytest.fixture
 def secured(api, monkeypatch):
     monkeypatch.setenv("AUTH_ENABLED", "1")
-    auth.create_user("ranjith", PW, "Ranjith Kumar G")
+    auth.create_user("ranjith", PW, "Ranjith Kumar G", role="negotiator")
     return api
 
 
@@ -38,7 +38,7 @@ def test_static_ui_stays_public(secured):
 def test_login_sets_secure_cookie_and_unlocks_api(secured):
     r = _login(secured)
     assert r.status_code == 200
-    assert r.json() == {"id": 1, "username": "ranjith", "display_name": "Ranjith Kumar G", "role": "viewer"}
+    assert r.json() == {"id": 1, "username": "ranjith", "display_name": "Ranjith Kumar G", "role": "negotiator"}
     cookie = r.headers["set-cookie"].lower()
     assert "httponly" in cookie and "samesite=strict" in cookie and "max-age=28800" in cookie
     assert secured.get("/api/vendors").status_code == 200

@@ -14,7 +14,7 @@ SECRET = "test-secret-that-is-long-enough-1234567890"
 def secured(api, monkeypatch):
     monkeypatch.setenv("AUTH_ENABLED", "1")
     monkeypatch.setenv("JWT_SECRET", SECRET)
-    auth.create_user("ranjith", PW, "Ranjith Kumar G")
+    auth.create_user("ranjith", PW, "Ranjith Kumar G", role="negotiator")
     return api
 
 

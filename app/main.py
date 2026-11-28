@@ -188,7 +188,7 @@ _ADD_LOCK = threading.Lock()  # concurrent adds must not get the same id
 
 
 @app.post("/api/vendors")
-def add_vendor(req: VendorReq):
+def add_vendor(req: VendorReq, _role=auth.require_role("negotiator", "admin")):
     with _ADD_LOCK:
         return _add_vendor(req)
 
@@ -230,7 +230,7 @@ class BriefReq(BaseModel):
 
 
 @app.post("/api/brief")
-def brief(req: BriefReq):
+def brief(req: BriefReq, _role=auth.require_role("negotiator", "admin")):
     v = vendor_or_404(req.vendor_id)
     try:
         return agent.make_brief(config.BANK_ID, v, req.objective, req.context, req.use_memory)
@@ -249,7 +249,7 @@ class OutcomeReq(BaseModel):
 
 
 @app.post("/api/outcome")
-def outcome(req: OutcomeReq, request: Request):
+def outcome(req: OutcomeReq, request: Request, _role=auth.require_role("negotiator", "admin")):
     from datetime import date
     v = vendor_or_404(req.vendor_id)
     who = getattr(request.state, "user", None)
@@ -273,7 +273,7 @@ class VerifyDraftReq(BaseModel):
 
 
 @app.post("/api/verify/draft")
-def verify_draft(req: VerifyDraftReq):
+def verify_draft(req: VerifyDraftReq, _role=auth.require_role("negotiator", "admin")):
     """Draft (never send) a short email asking the vendor's contact to confirm each claim."""
     v = vendor_or_404(req.vendor_id)
     to = v.get("contact") or "unknown"
@@ -305,7 +305,7 @@ class VerifyConfirmReq(BaseModel):
 
 
 @app.post("/api/verify/confirm")
-def verify_confirm(req: VerifyConfirmReq):
+def verify_confirm(req: VerifyConfirmReq, _role=auth.require_role("negotiator", "admin")):
     """Retain the vendor's answer as a dated, verified memory; the next brief cites it."""
     from datetime import date
     v = vendor_or_404(req.vendor_id)
@@ -338,7 +338,7 @@ class ChatReq(BaseModel):
 
 
 @app.post("/api/chat")
-def chat_endpoint(req: ChatReq):
+def chat_endpoint(req: ChatReq, _role=auth.require_role("negotiator", "admin")):
     if not req.messages or req.messages[-1].role != "user":
         raise HTTPException(400, "last message must be from the user")
     try:
@@ -472,7 +472,7 @@ def _eval_loop(job, job_id, episodes, n_vendors):
 
 
 @app.post("/api/eval/run")
-def eval_run(req: EvalReq):
+def eval_run(req: EvalReq, _role=auth.require_role("negotiator", "admin")):
     job_id = uuid.uuid4().hex[:8]
     if req.fresh and config.env("ALLOW_FRESH_EVAL") != "1":
         if not CACHE.exists():
