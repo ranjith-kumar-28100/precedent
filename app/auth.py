@@ -209,10 +209,14 @@ def service_ok(authorization: str | None) -> bool:
 
 
 def require_role(*roles: str):
-    """FastAPI dependency: 403s unless the caller's role is in `roles`. A no-op when auth is off. The service
-    token satisfies any check that doesn't require "admin" — it has no accountable human identity."""
+    """FastAPI dependency: 403s unless the caller's role is in `roles`. A no-op when auth is off, except for an
+    admin-only route: that 404s instead (hidden, DB untouched) so a disabled-auth deployment can't be used to
+    mint a persistent admin account that outlives AUTH_ENABLED being turned back on. The service token satisfies
+    any check that doesn't require "admin" — it has no accountable human identity."""
     def check(request: Request) -> None:
         if not enabled():
+            if set(roles) == {"admin"}:
+                raise HTTPException(404)
             return
         if getattr(request.state, "is_service", False) and set(roles) != {"admin"}:
             return
@@ -286,6 +290,14 @@ def issue_refresh_token(user_id: int) -> str:
         conn.execute("INSERT INTO refresh_tokens (token_hash, user_id, expires_at) VALUES (%s, %s, %s)",
                      (_h(token), user_id, now + timedelta(days=REFRESH_TOKEN_DAYS)))
     return token
+
+
+def revoke_refresh_token(token: str) -> None:
+    """Revokes a single refresh token by its own value (used on logout), leaving any other device's
+    refresh token for the same user untouched."""
+    with db.pool().connection() as conn:
+        conn.execute("UPDATE refresh_tokens SET revoked_at = %s WHERE token_hash = %s AND revoked_at IS NULL",
+                     (datetime.now(timezone.utc), _h(token)))
 
 
 def revoke_all_refresh_tokens(user_id: int) -> None:

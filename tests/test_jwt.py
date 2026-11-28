@@ -143,3 +143,16 @@ def test_expired_refresh_token_is_rejected(secured):
     with db.pool().connection() as conn:
         conn.execute("UPDATE refresh_tokens SET expires_at = now() - interval '1 day'")
     assert secured.post("/api/auth/refresh", json={"refresh_token": r1["refresh_token"]}).status_code == 401
+
+
+def test_logout_revokes_the_refresh_token_too(secured):
+    body = _token(secured).json()
+    r = secured.post("/api/auth/logout", json={"refresh_token": body["refresh_token"]}, headers=_hdr(body["access_token"]))
+    assert r.status_code == 200
+    assert secured.post("/api/auth/refresh", json={"refresh_token": body["refresh_token"]}).status_code == 401
+
+
+def test_logout_without_a_refresh_token_still_works(secured):
+    """Existing callers that don't send a refresh_token (e.g. the browser cookie session) aren't broken."""
+    t = _token(secured).json()["access_token"]
+    assert secured.post("/api/auth/logout", headers=_hdr(t)).status_code == 200

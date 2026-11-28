@@ -3,6 +3,7 @@ import random
 import threading
 import time
 import uuid
+from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
@@ -11,11 +12,21 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from . import agent, auth, chat as chat_mod, config, llm, memory, sim, suggestions as sugg
+from . import agent, auth, chat as chat_mod, config, db, llm, memory, sim, suggestions as sugg
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Belt-and-suspenders: the CLI bootstrap scripts already run migrations, but a deployment that goes
+    # straight to uvicorn still gets a working schema. Gated on enabled() so AUTH_ENABLED=0 never touches Postgres.
+    if auth.enabled():
+        db.run_migrations()
+    yield
+
 
 # Declares the OAuth2 scheme so /docs shows "Authorize"; the guard middleware below does the actual checking.
 oauth2 = OAuth2PasswordBearer(tokenUrl="/api/auth/token", auto_error=False)
-app = FastAPI(title="Precedent", dependencies=[Depends(oauth2)])
+app = FastAPI(title="Precedent", dependencies=[Depends(oauth2)], lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 PUBLIC_API = {"/api/auth/login", "/api/auth/logout", "/api/auth/me", "/api/auth/token", "/api/auth/refresh"}
 
@@ -92,11 +103,19 @@ def auth_refresh(req: RefreshReq):
     return {"access_token": access, "refresh_token": new_refresh, "token_type": "bearer", "expires_in": ttl}
 
 
+class LogoutReq(BaseModel):
+    refresh_token: str | None = None
+
+
 @app.post("/api/auth/logout")
-def auth_logout(request: Request, response: Response):
-    """Ends the browser session and, if a bearer JWT is sent, revokes it."""
+def auth_logout(request: Request, response: Response, req: LogoutReq | None = None):
+    """Ends the browser session and, if a bearer JWT is sent, revokes it. If the client also sends the
+    refresh token it was issued, revoke that too, so logging out can't be followed by minting fresh
+    access tokens from a refresh token that's still alive."""
     auth.logout(request.cookies.get(auth.COOKIE))
     auth.revoke_jwt(auth.bearer(request.headers.get("authorization")))
+    if req and req.refresh_token:
+        auth.revoke_refresh_token(req.refresh_token)
     response.delete_cookie(auth.COOKIE, path="/")
     return {"signed_out": True}
 

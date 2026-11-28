@@ -67,3 +67,12 @@ def test_service_token_cannot_reach_admin_routes(secured, monkeypatch):
     monkeypatch.setenv("API_SERVICE_TOKEN", "s3rvice-token-for-band")
     hdr = {"Authorization": "Bearer s3rvice-token-for-band"}
     assert secured.get("/api/admin/users", headers=hdr).status_code == 403
+
+
+def test_admin_route_404s_when_auth_is_off(api):
+    """AUTH_ENABLED unset: an admin-only route must look like it doesn't exist, not silently allow the
+    call through — otherwise an anonymous caller could mint a persistent admin account that survives
+    once auth is turned back on."""
+    r = api.post("/api/admin/users", json={"username": "sneaky", "password": PW, "role": "admin"})
+    assert r.status_code == 404
+    assert auth.list_users() == []
