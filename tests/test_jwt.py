@@ -115,3 +115,31 @@ def test_openapi_declares_the_oauth2_scheme(api):
     spec = api.get("/openapi.json").json()
     flow = spec["components"]["securitySchemes"]["OAuth2PasswordBearer"]["flows"]["password"]
     assert flow["tokenUrl"] == "/api/auth/token"
+
+
+def test_token_response_includes_a_refresh_token(secured):
+    body = _token(secured).json()
+    assert "refresh_token" in body and body["refresh_token"]
+
+
+def test_refresh_rotates_and_issues_a_new_access_token(secured):
+    r1 = _token(secured).json()
+    r2 = secured.post("/api/auth/refresh", json={"refresh_token": r1["refresh_token"]}).json()
+    assert r2["access_token"] != r1["access_token"] and r2["refresh_token"] != r1["refresh_token"]
+    assert secured.get("/api/vendors", headers=_hdr(r2["access_token"])).status_code == 200
+
+
+def test_reusing_a_rotated_refresh_token_revokes_the_whole_chain(secured):
+    r1 = _token(secured).json()
+    r2 = secured.post("/api/auth/refresh", json={"refresh_token": r1["refresh_token"]}).json()
+    # replay the dead r1 refresh token
+    assert secured.post("/api/auth/refresh", json={"refresh_token": r1["refresh_token"]}).status_code == 401
+    # the chain is now fully revoked, including r2's refresh token
+    assert secured.post("/api/auth/refresh", json={"refresh_token": r2["refresh_token"]}).status_code == 401
+
+
+def test_expired_refresh_token_is_rejected(secured):
+    r1 = _token(secured).json()
+    with db.pool().connection() as conn:
+        conn.execute("UPDATE refresh_tokens SET expires_at = now() - interval '1 day'")
+    assert secured.post("/api/auth/refresh", json={"refresh_token": r1["refresh_token"]}).status_code == 401

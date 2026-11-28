@@ -17,7 +17,7 @@ from . import agent, auth, chat as chat_mod, config, llm, memory, sim, suggestio
 oauth2 = OAuth2PasswordBearer(tokenUrl="/api/auth/token", auto_error=False)
 app = FastAPI(title="Precedent", dependencies=[Depends(oauth2)])
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
-PUBLIC_API = {"/api/auth/login", "/api/auth/logout", "/api/auth/me", "/api/auth/token"}
+PUBLIC_API = {"/api/auth/login", "/api/auth/logout", "/api/auth/me", "/api/auth/token", "/api/auth/refresh"}
 
 
 @app.middleware("http")
@@ -72,7 +72,24 @@ def auth_token(request: Request, form: OAuth2PasswordRequestForm = Depends()):
     if not got:
         raise HTTPException(401, "Invalid username or password.", headers={"WWW-Authenticate": "Bearer"})
     token, ttl = auth.issue_jwt(got[1])
-    return {"access_token": token, "token_type": "bearer", "expires_in": ttl}
+    refresh = auth.issue_refresh_token(got[0])
+    return {"access_token": token, "refresh_token": refresh, "token_type": "bearer", "expires_in": ttl}
+
+
+class RefreshReq(BaseModel):
+    refresh_token: str = Field(min_length=1)
+
+
+@app.post("/api/auth/refresh")
+def auth_refresh(req: RefreshReq):
+    """Rotates a refresh token for a fresh access + refresh token pair; reuse of an already-rotated
+    token revokes the whole chain."""
+    got = auth.rotate_refresh_token(req.refresh_token)
+    if not got:
+        raise HTTPException(401, "Invalid or expired refresh token.")
+    new_refresh, user = got
+    access, ttl = auth.issue_jwt(user)
+    return {"access_token": access, "refresh_token": new_refresh, "token_type": "bearer", "expires_in": ttl}
 
 
 @app.post("/api/auth/logout")

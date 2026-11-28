@@ -237,3 +237,48 @@ def revoke_jwt(token: str | None) -> bool:
 
 def bearer(authorization: str | None) -> str | None:
     return authorization[7:].strip() if authorization and authorization[:7].lower() == "bearer " else None
+
+
+# ---- refresh tokens ------------------------------------------------------------------------------
+def issue_refresh_token(user_id: int) -> str:
+    """New random refresh token for `user_id`; only its hash is stored."""
+    token, now = secrets.token_urlsafe(32), datetime.now(timezone.utc)
+    with db.pool().connection() as conn:
+        conn.execute("INSERT INTO refresh_tokens (token_hash, user_id, expires_at) VALUES (%s, %s, %s)",
+                     (_h(token), user_id, now + timedelta(days=REFRESH_TOKEN_DAYS)))
+    return token
+
+
+def revoke_all_refresh_tokens(user_id: int) -> None:
+    """Kills every refresh token belonging to `user_id` (used on reuse detection)."""
+    with db.pool().connection() as conn:
+        conn.execute("UPDATE refresh_tokens SET revoked_at = %s WHERE user_id = %s AND revoked_at IS NULL",
+                     (datetime.now(timezone.utc), user_id))
+
+
+def rotate_refresh_token(token: str) -> tuple[str, dict] | None:
+    """Looks up `token` by hash, rotates it to a new token, and returns (new token, user). Reuse of an
+    already-rotated token revokes the whole chain for that user and returns None, as does an unknown,
+    expired, or otherwise-revoked (but not yet reused) token."""
+    now = datetime.now(timezone.utc)
+    with db.pool().connection() as conn:
+        row = conn.execute("""SELECT user_id, expires_at, revoked_at FROM refresh_tokens
+                               WHERE token_hash = %s""", (_h(token),)).fetchone()
+        if not row:
+            return None
+        user_id, expires_at, revoked_at = row
+        if revoked_at is not None:
+            revoke_all_refresh_tokens(user_id)
+            return None
+        if expires_at < now:
+            return None
+        new_token = secrets.token_urlsafe(32)
+        conn.execute("UPDATE refresh_tokens SET revoked_at = %s, replaced_by = %s WHERE token_hash = %s",
+                     (now, _h(new_token), _h(token)))
+        conn.execute("INSERT INTO refresh_tokens (token_hash, user_id, expires_at) VALUES (%s, %s, %s)",
+                     (_h(new_token), user_id, now + timedelta(days=REFRESH_TOKEN_DAYS)))
+        user = conn.execute("SELECT id, username, display_name, role FROM users WHERE id = %s AND is_active = TRUE",
+                            (user_id,)).fetchone()
+    if not user:
+        return None
+    return new_token, {"id": user[0], "username": user[1], "display_name": user[2], "role": user[3]}
