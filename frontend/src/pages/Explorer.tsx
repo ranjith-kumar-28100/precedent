@@ -73,7 +73,7 @@ export default function Explorer() {
             ['Time constraint', rec.data.summary.temporal_constraint ? fmtDate(rec.data.summary.temporal_constraint) : 'none'],
           ].map(([k, v]) => (
             <div key={k} className="bg-panel px-4 py-3">
-              <div className="text-2xs font-medium uppercase tracking-wider text-faint">{k}</div>
+              <div className="text-xs font-medium text-faint">{k}</div>
               <div className="num mt-1 text-[15px] font-semibold">{v}</div>
             </div>
           ))}

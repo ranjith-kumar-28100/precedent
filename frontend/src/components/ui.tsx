@@ -27,7 +27,7 @@ export function Badge({ tone = 'neutral', children, className, dot }: { tone?: T
 export const outcomeTone = (o: string | null | undefined): Tone => (o === 'won' ? 'ok' : o === 'lost' ? 'bad' : o === 'partial' ? 'warn' : 'neutral')
 
 export function Card({ children, className, pad = true }: { children: ReactNode; className?: string; pad?: boolean }) {
-  return <section className={cx('rounded-xl border border-line bg-panel shadow-card', pad && 'p-4 sm:p-5', className)}>{children}</section>
+  return <section className={cx('rounded-lg border border-line bg-panel', pad && 'p-4 sm:p-5', className)}>{children}</section>
 }
 
 export function CardHeader({ title, sub, right, icon }: { title: ReactNode; sub?: ReactNode; right?: ReactNode; icon?: ReactNode }) {
@@ -110,9 +110,9 @@ export function ErrorBanner({ error, onRetry }: { error: string; onRetry?: () =>
 export function Stat({ label, value, sub, tone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: 'accent' | 'mem' | 'muted' }) {
   return (
     <div className="min-w-0">
-      <div className="text-2xs font-medium uppercase tracking-wider text-faint">{label}</div>
-      <div className={cx('num mt-1 text-2xl font-semibold tracking-tight', tone === 'accent' ? 'text-accent' : tone === 'mem' ? 'text-mem' : tone === 'muted' ? 'text-muted' : 'text-fg')}>{value}</div>
-      {sub && <div className="mt-0.5 text-xs text-muted">{sub}</div>}
+      <div className="text-xs font-medium text-faint">{label}</div>
+      <div className={cx('num mt-1 font-serif text-[26px] font-semibold leading-none tracking-tight', tone === 'accent' ? 'text-accent' : tone === 'mem' ? 'text-mem' : tone === 'muted' ? 'text-muted' : 'text-fg')}>{value}</div>
+      {sub && <div className="mt-1 text-xs text-muted">{sub}</div>}
     </div>
   )
 }
@@ -132,7 +132,7 @@ export function Markdown({ children, className }: { children: string; className?
 export function Field({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   return (
     <label className={cx('flex min-w-0 flex-col gap-1', className)}>
-      <span className="text-2xs font-medium uppercase tracking-wider text-faint">{label}</span>
+      <span className="text-xs font-medium text-faint">{label}</span>
       {children}
     </label>
   )

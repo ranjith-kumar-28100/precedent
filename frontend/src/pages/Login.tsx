@@ -22,17 +22,17 @@ function BrandPanel() {
       </div>
 
       <div className="rise relative max-w-[30rem]">
-        <h2 className="text-[34px] font-semibold leading-[1.12] tracking-tight xl:text-[40px]">Every negotiation makes the next one better.</h2>
+        <h2 className="font-serif text-[36px] font-semibold leading-[1.12] tracking-tight xl:text-[42px]">Every negotiation makes the next one better.</h2>
         <p className="mt-4 text-[15px] leading-6 text-muted">A buyer-side procurement-negotiation agent that remembers every past deal in Hindsight.</p>
 
         <figure className="mt-9 rounded-xl border border-line bg-subtle/60 p-5">
           <div className="num flex flex-wrap items-end gap-x-10 gap-y-4">
             <div>
-              <div className="text-[44px] font-semibold leading-none tracking-tight text-mem">75.6%</div>
+              <div className="font-serif text-[44px] font-semibold leading-none tracking-tight text-mem">75.6%</div>
               <div className="mt-2 text-xs font-medium text-mem">with memory</div>
             </div>
             <div>
-              <div className="text-[44px] font-semibold leading-none tracking-tight text-muted">39.9%</div>
+              <div className="font-serif text-[44px] font-semibold leading-none tracking-tight text-muted">39.9%</div>
               <div className="mt-2 text-xs font-medium text-muted">without memory</div>
             </div>
           </div>
@@ -81,10 +81,10 @@ export default function Login({ onSignedIn }: { onSignedIn: (u: AuthUser) => voi
         <div className="w-full max-w-[24rem]">
           <div className="mb-6 flex flex-col items-center text-center lg:items-start lg:text-left">
             <div className="lg:hidden"><LogoMark size={44} /></div>
-            <h1 className="mt-3 text-xl font-semibold tracking-tight lg:mt-0 lg:text-2xl">Sign in to Precedent</h1>
+            <h1 className="mt-3 font-serif text-xl font-semibold tracking-tight lg:mt-0 lg:text-2xl">Sign in to Precedent</h1>
             <p className="mt-1 text-[13px] text-muted">Buyer-side procurement-negotiation agent</p>
           </div>
-          <form onSubmit={submit} className="space-y-3 rounded-xl border border-line bg-panel p-5 shadow-card" noValidate>
+          <form onSubmit={submit} className="space-y-3 rounded-lg border border-line bg-panel p-5" noValidate>
             <label className="block text-xs font-medium text-muted">
               Username
               <input ref={first} className={cx(inputCls, 'mt-1')} autoComplete="username" value={username}

@@ -71,7 +71,7 @@ export default function Curve() {
                 <Area dataKey="off" stackId="gap" stroke="none" fill="transparent" fillOpacity={0} tooltipType="none" legendType="none" activeDot={false} isAnimationActive={false} />
                 <Area dataKey="gap" stackId="gap" stroke="none" fill={c.mem} fillOpacity={0.12} tooltipType="none" legendType="none" activeDot={false} isAnimationActive={false} />
                 <Line name="Memory ON" dataKey="on" stroke={c.mem} strokeWidth={2.5} dot={{ r: 3, fill: c.mem }} activeDot={{ r: 5 }} />
-                <Line name="Memory OFF" dataKey="off" stroke={c.faint} strokeWidth={2} strokeDasharray="5 4" dot={{ r: 2.5, fill: c.faint }} />
+                <Line name="Memory OFF" dataKey="off" stroke={c.muted} strokeWidth={2} strokeDasharray="5 4" dot={{ r: 2.5, fill: c.muted }} />
               </ComposedChart>
             </ResponsiveContainer>
           )}

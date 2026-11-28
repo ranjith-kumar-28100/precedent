@@ -27,7 +27,7 @@ function glance(eps: Episode[]) {
 function Tile({ tone, icon, label, value, sub }: { tone: 'ok' | 'bad' | 'neutral'; icon: ReactNode; label: string; value: string; sub?: string }) {
   return (
     <div className={cx('min-w-0 rounded-lg border px-3 py-2.5', tone === 'ok' ? 'border-ok/25 bg-ok/5' : tone === 'bad' ? 'border-bad/25 bg-bad/5' : 'border-line bg-subtle/50')}>
-      <div className={cx('flex items-center gap-1.5 text-2xs font-medium uppercase tracking-wider', tone === 'ok' ? 'text-ok' : tone === 'bad' ? 'text-bad' : 'text-faint')}>{icon}{label}</div>
+      <div className={cx('flex items-center gap-1.5 text-xs font-medium', tone === 'ok' ? 'text-ok' : tone === 'bad' ? 'text-bad' : 'text-faint')}>{icon}{label}</div>
       <div className="mt-1 break-words text-[14px] font-semibold leading-5 tracking-tight text-fg">{value}</div>
       {sub && <div className="num mt-0.5 text-xs text-muted">{sub}</div>}
     </div>
@@ -62,7 +62,7 @@ export default function VendorMemory() {
       </div>
       <nav aria-label="Vendors" className="hidden lg:block">
         <div className="sticky top-20 space-y-0.5">
-          <div className="px-2 pb-1.5 text-2xs font-medium uppercase tracking-wider text-faint">{vendors.length} vendors</div>
+          <div className="px-2 pb-1.5 text-xs font-medium text-faint">{vendors.length} vendors</div>
           {vendors.map((v) => (
             <button key={v.id} onClick={() => setVid(v.id)} aria-current={v.id === vid}
               className={cx('flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px]',

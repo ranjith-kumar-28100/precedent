@@ -76,7 +76,7 @@ export default function Activity() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-[13px]">
               <thead>
-                <tr className="border-b border-line text-2xs uppercase tracking-wider text-faint">
+                <tr className="border-b border-line text-xs font-medium text-faint">
                   <th className="px-4 py-2 font-medium">Time</th><th className="px-2 py-2 font-medium">Operation</th>
                   <th className="px-2 py-2 font-medium">Vendor</th><th className="px-2 py-2 font-medium">Detail</th>
                   <th className="px-2 py-2 text-right font-medium">Latency</th><th className="px-4 py-2 text-right font-medium">Status</th>

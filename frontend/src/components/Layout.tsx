@@ -56,7 +56,7 @@ function Sidebar({ route, go, onClose }: { route: Route; go: (r: Route) => void;
         <a href="#brief" className="flex items-center gap-2.5" onClick={() => go('brief')}>
           <LogoMark size={26} />
           <div className="leading-tight">
-            <div className="text-[14px] font-semibold tracking-tight text-fg">Precedent</div>
+            <div className="font-serif text-[15px] font-semibold tracking-tight text-fg">Precedent</div>
             <div className="text-2xs text-muted">Negotiation memory</div>
           </div>
         </a>
@@ -65,7 +65,7 @@ function Sidebar({ route, go, onClose }: { route: Route; go: (r: Route) => void;
       <div className="flex flex-1 flex-col gap-4 overflow-y-auto scroll-thin">
         {groups.map((g) => (
           <div key={g}>
-            <div className="px-2 pb-1.5 text-2xs font-medium uppercase tracking-wider text-muted/80">{g}</div>
+            <div className="px-2 pb-1.5 text-xs font-medium text-muted/80">{g}</div>
             <ul className="space-y-0.5">
               {NAV.filter((n) => n.group === g).map(({ id, label, icon: I }) => (
                 <li key={id}>
@@ -152,15 +152,15 @@ function DataInfo() {
           className="rise absolute right-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-panel p-3 text-xs shadow-pop">
           <dl className="space-y-2">
             <div>
-              <dt className="text-2xs font-medium uppercase tracking-wider text-faint">Data</dt>
+              <dt className="text-xs font-medium text-faint">Data</dt>
               <dd className="mt-0.5 text-fg">synthetic negotiation history · real market benchmarks</dd>
             </div>
             <div>
-              <dt className="text-2xs font-medium uppercase tracking-wider text-faint">Model</dt>
+              <dt className="text-xs font-medium text-faint">Model</dt>
               <dd className={cx('mt-0.5 break-words text-fg', mono)}>{health?.llm ?? '…'}</dd>
             </div>
             <div>
-              <dt className="text-2xs font-medium uppercase tracking-wider text-faint">Agent spend this session</dt>
+              <dt className="text-xs font-medium text-faint">Agent spend this session</dt>
               <dd className={cx('mt-0.5 text-fg', mono)}>
                 {spend === undefined ? '…' : `$${spend.toFixed(2)}${budget === undefined ? '' : ` of $${budget.toFixed(0)}`}`}
               </dd>
@@ -190,7 +190,7 @@ export function Layout({ route, go, children }: { route: Route; go: (r: Route) =
         <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-bg/85 px-4 backdrop-blur sm:px-6">
           <button onClick={() => setOpen(true)} aria-label="Open menu" className="-ml-1 rounded-md p-1.5 text-muted hover:bg-subtle lg:hidden"><Menu size={18} /></button>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-[16.5px] font-semibold leading-tight tracking-tight">{cur.label}</h1>
+            <h1 className="truncate font-serif text-[19px] font-semibold leading-tight tracking-tight">{cur.label}</h1>
             <p className="hidden truncate text-xs text-muted sm:block">{cur.hint}</p>
           </div>
           <div className="flex items-center gap-2">
