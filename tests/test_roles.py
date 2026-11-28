@@ -54,4 +54,9 @@ def test_negotiator_can_use_negotiator_routes(secured, monkeypatch):
 def test_service_token_reaches_negotiator_routes(secured, monkeypatch):
     monkeypatch.setenv("API_SERVICE_TOKEN", "s3rvice-token-for-band")
     hdr = {"Authorization": "Bearer s3rvice-token-for-band"}
-    assert secured.get("/api/vendors", headers=hdr).status_code == 200
+    # representative gated route, stubbed exactly as test_negotiator_can_use_negotiator_routes does
+    monkeypatch.setattr(main.memory, "retain_episode", lambda *a, **k: None)
+    r = secured.post("/api/outcome", json={"vendor_id": "v05", "tactic_used": "multi_year", "ask_discount": 0.15,
+                                           "final_discount": 0.13, "outcome": "won", "notes": "signed"},
+                      headers=hdr)
+    assert r.status_code == 200

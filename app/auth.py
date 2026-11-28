@@ -175,7 +175,7 @@ def require_role(*roles: str):
     def check(request: Request) -> None:
         if not enabled():
             return
-        if getattr(request.state, "is_service", False) and "admin" not in roles:
+        if getattr(request.state, "is_service", False) and set(roles) != {"admin"}:
             return
         user = request.state.user
         if not user or user["role"] not in roles:
