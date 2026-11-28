@@ -8,7 +8,7 @@ import { useAppData } from '../lib/hooks'
 /** "Verify before you trust": claims the brief should not rely on until the vendor confirms them.
  *  Draft a confirmation email (never sent from here), paste the reply, save it to memory, re-run. */
 export function VerifyCard({ vendorId, items, onRerun }: { vendorId: string; items: VerifyItem[]; onRerun: () => void }) {
-  const { refreshHealth } = useAppData()
+  const { refreshHealth, canAct } = useAppData()
   const [draft, setDraft] = useState<VerifyDraft | null>(null)
   const [drafting, setDrafting] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -57,7 +57,7 @@ export function VerifyCard({ vendorId, items, onRerun }: { vendorId: string; ite
       {error && <div className="mt-2"><ErrorBanner error={error} /></div>}
 
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button size="sm" onClick={makeDraft} disabled={drafting}><Mail size={13} />{drafting ? 'Drafting…' : draft ? 'Redraft' : 'Draft confirmation to vendor'}</Button>
+        <Button size="sm" onClick={makeDraft} disabled={drafting || !canAct}><Mail size={13} />{drafting ? 'Drafting…' : draft ? 'Redraft' : 'Draft confirmation to vendor'}</Button>
       </div>
 
       {draft && (
@@ -89,7 +89,7 @@ export function VerifyCard({ vendorId, items, onRerun }: { vendorId: string; ite
             placeholder="e.g. Yes, from January any discount above 12% also needs our CFO, Marcus Lindqvist." />
         </label>
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="primary" onClick={save} disabled={reply.trim().length < 3 || state === 'saving'}>
+          <Button size="sm" variant="primary" onClick={save} disabled={reply.trim().length < 3 || state === 'saving' || !canAct}>
             <ShieldCheck size={13} />{state === 'saving' ? 'Saving…' : 'Save as verified'}
           </Button>
           {state === 'saved' && (<>

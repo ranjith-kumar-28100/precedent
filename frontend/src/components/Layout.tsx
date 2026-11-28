@@ -1,11 +1,11 @@
-import { Activity, BookOpen, Database, FileText, Info, LineChart, LogOut, Menu, MessageSquare, Monitor, Moon, Search, Sun, UserRound, X } from 'lucide-react'
+import { Activity, BookOpen, Database, FileText, Info, LineChart, LogOut, Menu, MessageSquare, Monitor, Moon, Search, Sun, UserCog, UserRound, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { MOCK } from '../lib/api'
 import { useAppData } from '../lib/hooks'
 import { LogoMark } from './Logo'
 import { Badge, cx } from './ui'
 
-export type Route = 'brief' | 'vendor' | 'explorer' | 'chat' | 'curve' | 'activity'
+export type Route = 'brief' | 'vendor' | 'explorer' | 'chat' | 'curve' | 'activity' | 'users'
 export const NAV: { id: Route; label: string; icon: typeof FileText; group: string; hint: string }[] = [
   { id: 'brief', label: 'Brief', icon: FileText, group: 'Negotiate', hint: 'Memory ON vs OFF for an upcoming deal' },
   { id: 'chat', label: 'Ask memory', icon: MessageSquare, group: 'Negotiate', hint: 'Chat over every past negotiation' },
@@ -13,6 +13,7 @@ export const NAV: { id: Route; label: string; icon: typeof FileText; group: stri
   { id: 'explorer', label: 'Memory explorer', icon: Search, group: 'Hindsight', hint: 'Recall with retrieval trace' },
   { id: 'activity', label: 'Memory activity', icon: Activity, group: 'Hindsight', hint: 'Every retain, recall, reflect' },
   { id: 'curve', label: 'Learning curve', icon: LineChart, group: 'Evaluate', hint: 'Does memory improve outcomes?' },
+  { id: 'users', label: 'Users', icon: UserCog, group: 'Admin', hint: 'Accounts and roles' },
 ]
 
 type ThemePref = 'light' | 'system' | 'dark'
@@ -48,8 +49,9 @@ function ThemeSwitch() {
 }
 
 function Sidebar({ route, go, onClose }: { route: Route; go: (r: Route) => void; onClose?: () => void }) {
-  const { health } = useAppData()
-  const groups = [...new Set(NAV.map((n) => n.group))]
+  const { health, isAdmin } = useAppData()
+  const nav = NAV.filter((n) => n.id !== 'users' || isAdmin)
+  const groups = [...new Set(nav.map((n) => n.group))]
   return (
     <nav className="side-dark flex h-full flex-col gap-5 bg-panel px-3 py-4 text-fg" aria-label="Main">
       <div className="flex items-center justify-between px-2">
@@ -67,7 +69,7 @@ function Sidebar({ route, go, onClose }: { route: Route; go: (r: Route) => void;
           <div key={g}>
             <div className="px-2 pb-1.5 text-xs font-medium text-muted/80">{g}</div>
             <ul className="space-y-0.5">
-              {NAV.filter((n) => n.group === g).map(({ id, label, icon: I }) => (
+              {nav.filter((n) => n.group === g).map(({ id, label, icon: I }) => (
                 <li key={id}>
                   <a href={`#${id}`} onClick={() => go(id)} aria-current={route === id ? 'page' : undefined}
                     className={cx('flex h-8 items-center gap-2.5 rounded-lg px-2 text-[13px] font-medium transition-colors',

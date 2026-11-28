@@ -11,6 +11,7 @@ import Chat from './pages/Chat'
 import Curve from './pages/Curve'
 import Explorer from './pages/Explorer'
 import VendorMemory from './pages/VendorMemory'
+import Users from './pages/Users'
 
 const routeFromHash = (): Route => {
   const h = location.hash.slice(1) as Route
@@ -85,6 +86,7 @@ function Shell({ user, signOut }: { user: AuthUser | null; signOut?: () => void 
         {route === 'chat' && <Chat />}
         {route === 'curve' && <Curve />}
         {route === 'activity' && <Activity />}
+        {route === 'users' && <Users />}
       </Layout>
     </AppCtx.Provider>
   )

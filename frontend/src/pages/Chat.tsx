@@ -62,7 +62,7 @@ function Waiting({ memory }: { memory: boolean }) {
 }
 
 export default function Chat() {
-  const { vendors, vendorName, refreshHealth } = useAppData()
+  const { vendors, vendorName, refreshHealth, canAct } = useAppData()
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [text, setText] = useState('')
   const [mem, setMem] = useState<'on' | 'off'>('on')
@@ -150,7 +150,7 @@ export default function Chat() {
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
             placeholder={mem === 'on' ? `Ask about ${scope ? vendorName(scope) : 'any vendor'}…` : 'Memory is off: general advice only'}
             className="max-h-40 min-h-[36px] flex-1 resize-none bg-transparent px-2 py-2 text-[13.5px] placeholder:text-faint focus:outline-none" />
-          <Button variant="primary" type="submit" disabled={!text.trim() || busy} aria-label="Send" className="h-9 w-9 !px-0"><ArrowUp size={16} /></Button>
+          <Button variant="primary" type="submit" disabled={!text.trim() || busy || !canAct} aria-label="Send" className="h-9 w-9 !px-0"><ArrowUp size={16} /></Button>
         </div>
         <p className="mt-1.5 text-center text-2xs text-faint"><Kbd>Enter</Kbd> to send · <Kbd>Shift</Kbd>+<Kbd>Enter</Kbd> new line</p>
       </form>
