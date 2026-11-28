@@ -8,6 +8,7 @@ dependencies = [
     "hindsight-client>=1.2.0",
     "httpx>=0.28.1",
     "pydantic>=2.14.3",
+    "psycopg[binary,pool]>=3.2",
     "pyjwt>=2.10",
     "python-dotenv>=1.2.4",
     "python-multipart>=0.0.20",
@@ -18,6 +19,7 @@ dependencies = [
 dev = [
     "httpx>=0.28.1",
     "pytest>=9.2.0",
+    "testcontainers[postgres]>=4.0",
 ]
 
 [tool.pytest.ini_options]

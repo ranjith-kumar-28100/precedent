@@ -1,29 +1,34 @@
-"""Sign-in for the dashboard: users and sessions in SQLite.
+"""Sign-in for the dashboard: users, sessions, and refresh tokens in Postgres.
 
 - Passwords are hashed with scrypt (stdlib), a per-user random salt, compared in constant time.
 - Sessions are random 256-bit tokens in an HttpOnly, SameSite=Strict cookie; only a SHA-256 of the token is stored,
   so a copied database can't be used to log in. Sessions expire (SESSION_HOURS) and sign-out deletes them.
 - Failed sign-ins are throttled per username and client IP; unknown users and wrong passwords get the same answer
-  and take the same time.
+  and take the same time. Every attempt (success or failure) is also recorded in `login_attempts` for audit.
 - API clients use the OAuth2 password flow instead: POST /api/auth/token returns a short-lived JWT (HS256, signed
   with JWT_SECRET, pinned algorithm, issuer/audience/expiry checked, unique jti so it can be revoked).
-- Off unless AUTH_ENABLED=1, so local runs and tests are unchanged. Service clients (the Band agents) can also use
-  `Authorization: Bearer <API_SERVICE_TOKEN>`.
+- Off unless AUTH_ENABLED=1, so local runs and tests are unchanged, and the Postgres pool is never touched when
+  auth is off.
+- Users carry a `role` (viewer/negotiator/admin); `require_role(*roles)` is the FastAPI dependency route handlers
+  use to enforce it. Service clients (the Band agents) authenticate with `Authorization: Bearer <API_SERVICE_TOKEN>`
+  instead of a role — they satisfy any check that doesn't require "admin".
 """
 import hashlib
 import hmac
 import secrets
-import sqlite3
 import threading
 import time
-from contextlib import closing
+from datetime import datetime, timedelta, timezone
 
 import jwt
+import psycopg
+from fastapi import Depends, HTTPException, Request
 
-from . import config
+from . import config, db
 
 COOKIE = "precedent_session"
 SESSION_HOURS = float(config.env("SESSION_HOURS", "8"))
+REFRESH_TOKEN_DAYS = float(config.env("REFRESH_TOKEN_DAYS", "14"))
 MAX_FAILS, LOCK_SECONDS = 5, 15 * 60
 MIN_PASSWORD = 10
 JWT_ALG, JWT_ISS, JWT_AUD = "HS256", "precedent", "precedent-api"
@@ -39,25 +44,6 @@ def enabled() -> bool:
 
 def cookie_secure() -> bool:
     return config.env("COOKIE_SECURE", "0").lower() in ("1", "true", "yes")  # set to 1 behind HTTPS
-
-
-def db_path():
-    return config.DATA_DIR / "precedent.db"
-
-
-def _conn() -> sqlite3.Connection:
-    c = sqlite3.connect(db_path(), timeout=10)
-    c.execute("PRAGMA foreign_keys = ON")
-    c.executescript("""
-        CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL COLLATE NOCASE, display_name TEXT NOT NULL,
-            pw_hash TEXT NOT NULL, created_at REAL NOT NULL);
-        CREATE TABLE IF NOT EXISTS revoked_tokens (jti TEXT PRIMARY KEY, expires_at REAL NOT NULL);
-        CREATE TABLE IF NOT EXISTS sessions (
-            token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-            created_at REAL NOT NULL, expires_at REAL NOT NULL);
-    """)
-    return c
 
 
 # ---- passwords ---------------------------------------------------------------------------------
@@ -80,23 +66,25 @@ _DUMMY = hash_password(secrets.token_hex(16))  # verified against for unknown us
 
 
 # ---- users -------------------------------------------------------------------------------------
-def create_user(username: str, password: str, display_name: str | None = None) -> None:
+def create_user(username: str, password: str, display_name: str | None = None, role: str = "viewer",
+                 created_by: int | None = None) -> None:
     username = username.strip()
     if not (3 <= len(username) <= 40) or not username.replace(".", "").replace("_", "").replace("-", "").isalnum():
         raise ValueError("username must be 3-40 letters, digits, '.', '_' or '-'")
     if len(password) < MIN_PASSWORD:
         raise ValueError(f"password must be at least {MIN_PASSWORD} characters")
-    with closing(_conn()) as c, c:
+    with db.pool().connection() as conn:
         try:
-            c.execute("INSERT INTO users (username, display_name, pw_hash, created_at) VALUES (?, ?, ?, ?)",
-                      (username, (display_name or username).strip()[:60], hash_password(password), time.time()))
-        except sqlite3.IntegrityError:
+            conn.execute("""INSERT INTO users (username, display_name, pw_hash, role, created_by)
+                             VALUES (%s, %s, %s, %s, %s)""",
+                         (username, (display_name or username).strip()[:60], hash_password(password), role, created_by))
+        except psycopg.errors.UniqueViolation:
             raise ValueError("user already exists") from None
 
 
 def user_count() -> int:
-    with closing(_conn()) as c:
-        return c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+    with db.pool().connection() as conn:
+        return conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
 
 
 # ---- throttling --------------------------------------------------------------------------------
@@ -129,16 +117,19 @@ def _h(token: str) -> str:
 
 
 def authenticate(username: str, password: str, ip: str) -> tuple[int, dict] | None:
-    """Checks the password, recording failures for lockout. Returns (user id, user) or None. Callers check
-    locked_for() first."""
-    with closing(_conn()) as c:
-        row = c.execute("SELECT id, username, display_name, pw_hash FROM users WHERE username = ?", (username.strip(),)).fetchone()
-    ok = verify_password(password, row[3] if row else _DUMMY) and row is not None
+    """Checks the password, recording failures for lockout and every attempt in login_attempts. Returns
+    (user id, user) or None. Callers check locked_for() first."""
+    username = username.strip()
+    with db.pool().connection() as conn:
+        row = conn.execute("""SELECT id, username, display_name, pw_hash, role FROM users
+                               WHERE username = %s AND is_active = TRUE""", (username,)).fetchone()
+        ok = verify_password(password, row[3] if row else _DUMMY) and row is not None
+        conn.execute("INSERT INTO login_attempts (username, ip, success) VALUES (%s, %s, %s)", (username, ip, ok))
     if not ok:
         _record_fail(username, ip)
         return None
     _clear_fails(username, ip)
-    return row[0], {"username": row[1], "display_name": row[2]}
+    return row[0], {"id": row[0], "username": row[1], "display_name": row[2], "role": row[4]}
 
 
 def login(username: str, password: str, ip: str) -> tuple[str, dict] | None:
@@ -147,27 +138,28 @@ def login(username: str, password: str, ip: str) -> tuple[str, dict] | None:
     if not got:
         return None
     uid, user = got
-    token, now = secrets.token_urlsafe(32), time.time()
-    with closing(_conn()) as c, c:
-        c.execute("DELETE FROM sessions WHERE expires_at < ?", (now,))
-        c.execute("INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
-                  (_h(token), uid, now, now + SESSION_HOURS * 3600))
+    token, now = secrets.token_urlsafe(32), datetime.now(timezone.utc)
+    with db.pool().connection() as conn:
+        conn.execute("DELETE FROM sessions WHERE expires_at < %s", (now,))
+        conn.execute("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (%s, %s, %s)",
+                     (_h(token), uid, now + timedelta(hours=SESSION_HOURS)))
     return token, user
 
 
 def user_for(token: str | None) -> dict | None:
     if not token:
         return None
-    with closing(_conn()) as c:
-        row = c.execute("""SELECT u.username, u.display_name FROM sessions s JOIN users u ON u.id = s.user_id
-                           WHERE s.token_hash = ? AND s.expires_at > ?""", (_h(token), time.time())).fetchone()
-    return {"username": row[0], "display_name": row[1]} if row else None
+    with db.pool().connection() as conn:
+        row = conn.execute("""SELECT u.id, u.username, u.display_name, u.role FROM sessions s JOIN users u ON u.id = s.user_id
+                               WHERE s.token_hash = %s AND s.expires_at > %s AND u.is_active = TRUE""",
+                           (_h(token), datetime.now(timezone.utc))).fetchone()
+    return {"id": row[0], "username": row[1], "display_name": row[2], "role": row[3]} if row else None
 
 
 def logout(token: str | None) -> None:
     if token:
-        with closing(_conn()) as c, c:
-            c.execute("DELETE FROM sessions WHERE token_hash = ?", (_h(token),))
+        with db.pool().connection() as conn:
+            conn.execute("DELETE FROM sessions WHERE token_hash = %s", (_h(token),))
 
 
 def service_ok(authorization: str | None) -> bool:
@@ -175,6 +167,20 @@ def service_ok(authorization: str | None) -> bool:
     if not expected or not authorization or not authorization.startswith("Bearer "):
         return False
     return hmac.compare_digest(authorization[7:].encode(), expected.encode())
+
+
+def require_role(*roles: str):
+    """FastAPI dependency: 403s unless the caller's role is in `roles`. A no-op when auth is off. The service
+    token satisfies any check that doesn't require "admin" — it has no accountable human identity."""
+    def check(request: Request) -> None:
+        if not enabled():
+            return
+        if getattr(request.state, "is_service", False) and "admin" not in roles:
+            return
+        user = request.state.user
+        if not user or user["role"] not in roles:
+            raise HTTPException(403, "Your role doesn't allow this.")
+    return Depends(check)
 
 
 # ---- OAuth2 bearer tokens (JWT) ------------------------------------------------------------------
@@ -206,24 +212,26 @@ def _claims(token: str) -> dict | None:
 
 
 def user_for_jwt(token: str | None) -> dict | None:
-    """The user a bearer token belongs to, if it is valid, unrevoked, and the user still exists."""
+    """The user a bearer token belongs to, if it is valid, unrevoked, and the user still exists and is active."""
     c_ = _claims(token) if token else None
     if not c_:
         return None
-    with closing(_conn()) as c:
-        if c.execute("SELECT 1 FROM revoked_tokens WHERE jti = ?", (c_["jti"],)).fetchone():
+    with db.pool().connection() as conn:
+        if conn.execute("SELECT 1 FROM revoked_jwts WHERE jti = %s", (c_["jti"],)).fetchone():
             return None
-        row = c.execute("SELECT username, display_name FROM users WHERE username = ?", (c_["sub"],)).fetchone()
-    return {"username": row[0], "display_name": row[1]} if row else None
+        row = conn.execute("""SELECT id, username, display_name, role FROM users
+                               WHERE username = %s AND is_active = TRUE""", (c_["sub"],)).fetchone()
+    return {"id": row[0], "username": row[1], "display_name": row[2], "role": row[3]} if row else None
 
 
 def revoke_jwt(token: str | None) -> bool:
     c_ = _claims(token) if token else None
     if not c_:
         return False
-    with closing(_conn()) as c, c:
-        c.execute("DELETE FROM revoked_tokens WHERE expires_at < ?", (time.time(),))
-        c.execute("INSERT OR IGNORE INTO revoked_tokens (jti, expires_at) VALUES (?, ?)", (c_["jti"], c_["exp"]))
+    with db.pool().connection() as conn:
+        conn.execute("DELETE FROM revoked_jwts WHERE expires_at < %s", (datetime.now(timezone.utc),))
+        conn.execute("INSERT INTO revoked_jwts (jti, expires_at) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                     (c_["jti"], datetime.fromtimestamp(c_["exp"], tz=timezone.utc)))
     return True
 
 

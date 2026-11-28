@@ -1,10 +1,9 @@
-import sqlite3
 import time
 
 import jwt
 import pytest
 
-from app import auth
+from app import auth, db
 
 PW = "correct horse battery"
 pytestmark = pytest.mark.filterwarnings("ignore:The HMAC key")  # HS512 forgery test uses a short key on purpose
@@ -90,14 +89,14 @@ def test_logout_revokes_the_token(secured):
     t = _token(secured).json()["access_token"]
     secured.post("/api/auth/logout", headers=_hdr(t))
     assert secured.get("/api/vendors", headers=_hdr(t)).status_code == 401
-    with sqlite3.connect(auth.db_path()) as c:
-        assert c.execute("SELECT COUNT(*) FROM revoked_tokens").fetchone()[0] == 1
+    with db.pool().connection() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM revoked_jwts").fetchone()[0] == 1
 
 
 def test_deleting_a_user_kills_their_tokens(secured):
     t = _token(secured).json()["access_token"]
-    with sqlite3.connect(auth.db_path()) as c:
-        c.execute("DELETE FROM users WHERE username = 'ranjith'")
+    with db.pool().connection() as conn:
+        conn.execute("DELETE FROM users WHERE username = 'ranjith'")
     assert secured.get("/api/vendors", headers=_hdr(t)).status_code == 401
 
 

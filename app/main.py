@@ -24,12 +24,15 @@ PUBLIC_API = {"/api/auth/login", "/api/auth/logout", "/api/auth/me", "/api/auth/
 async def guard(request: Request, call_next):
     """With AUTH_ENABLED=1, every /api route except sign-in needs a valid session cookie (or the service token)."""
     request.state.user = None
+    request.state.is_service = False
     path = request.url.path
     if auth.enabled() and path.startswith("/api/") and path not in PUBLIC_API:
         authz = request.headers.get("authorization")
         user = auth.user_for(request.cookies.get(auth.COOKIE)) or auth.user_for_jwt(auth.bearer(authz))
-        if not user and not auth.service_ok(authz):
-            return JSONResponse({"detail": "sign in required"}, status_code=401, headers={"WWW-Authenticate": "Bearer"})
+        if not user:
+            if not auth.service_ok(authz):
+                return JSONResponse({"detail": "sign in required"}, status_code=401, headers={"WWW-Authenticate": "Bearer"})
+            request.state.is_service = True
         request.state.user = user
     resp = await call_next(request)
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
