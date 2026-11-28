@@ -181,7 +181,7 @@ function Verdict({ on, off, listPrice, onEvidence }: { on: BriefResp; off: Brief
     <section aria-label="What memory changed" className="rise overflow-hidden rounded-xl border border-mem/30 bg-gradient-to-br from-mem-soft via-panel to-panel shadow-card">
       <div className="grid gap-5 p-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-center lg:p-6">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wider text-mem"><Sparkles size={13} />What memory changed</div>
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-mem"><Sparkles size={13} />What memory changed</div>
           <div className="num mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <span className="text-[13px] font-medium text-muted">Opening ask</span>
             <span className="text-3xl font-semibold tracking-tight text-faint line-through decoration-1">{a}%</span>
@@ -204,13 +204,13 @@ function Verdict({ on, off, listPrice, onEvidence }: { on: BriefResp; off: Brief
             { k: 'Evidence', from: `${off.citations.length}`, to: <CountUp value={n} /> },
           ].map((x) => (
             <div key={x.k} className="bg-panel px-2 py-3">
-              <dt className="text-2xs font-medium uppercase tracking-wider text-faint">{x.k}</dt>
+              <dt className="text-xs font-medium text-faint">{x.k}</dt>
               <dd className="num mt-1 text-2xl font-semibold tracking-tight text-mem">{x.to}</dd>
               <dd className="num text-2xs text-faint">was {x.from}</dd>
             </div>
           ))}
           <div className="bg-panel px-2 py-3">
-            <dt className="text-2xs font-medium uppercase tracking-wider text-faint">Lead tactic</dt>
+            <dt className="text-xs font-medium text-faint">Lead tactic</dt>
             <dd className="mt-1.5 text-[13.5px] font-semibold leading-tight text-mem">{tacticLabel(leadOn)}</dd>
             <dd className="mt-0.5 text-2xs text-faint">{leadOn === leadOff ? (n > 0 ? 'same pick, now evidenced' : 'same pick') : `was ${tacticLabel(leadOff)}`}</dd>
           </div>
@@ -256,7 +256,7 @@ function EvidencePeek({ cites, onCite }: { cites: Citation[]; onCite: (id: strin
   return (
     <div>
       <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-2xs font-medium uppercase tracking-wider text-faint"><FileCheck2 size={12} />Evidence from memory</div>
+        <div className="flex items-center gap-1.5 text-xs font-medium text-faint"><FileCheck2 size={12} />Evidence from memory</div>
         {cites.length > 3 && <button type="button" onClick={() => onCite(cites[0].id)} className="num text-xs font-medium text-mem hover:underline">See all {cites.length}</button>}
       </div>
       <ul className="space-y-1.5">
@@ -297,15 +297,15 @@ function BriefCol({ mode, run, onCite, onRerun }: { mode: 'on' | 'off'; run: Run
         {b && run.data && (<div className="rise space-y-4">
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <div className="text-2xs font-medium uppercase tracking-wider text-faint">Opening ask</div>
+              <div className="text-xs font-medium text-faint">Opening ask</div>
               <div className={cx('num mt-0.5 font-semibold tracking-tight', isOn ? 'text-3xl text-fg' : 'text-2xl text-muted')}>{b.recommended_opening_ask_pct}%</div>
             </div>
             <div>
-              <div className="text-2xs font-medium uppercase tracking-wider text-faint">Confidence</div>
+              <div className="text-xs font-medium text-faint">Confidence</div>
               <div className={cx('num mt-0.5 font-semibold tracking-tight', isOn ? 'text-3xl text-mem' : 'text-2xl text-muted')}>{Math.round(top * 100)}%</div>
             </div>
             <div>
-              <div className="text-2xs font-medium uppercase tracking-wider text-faint">Evidence</div>
+              <div className="text-xs font-medium text-faint">Evidence</div>
               <div className="mt-1">
                 {run.data.citations.length
                   ? <button onClick={() => onCite('m1')} className="num inline-flex items-center gap-1 text-[15px] font-semibold text-mem hover:underline"><FileCheck2 size={15} />{run.data.citations.length} cited</button>
@@ -317,7 +317,7 @@ function BriefCol({ mode, run, onCite, onRerun }: { mode: 'on' | 'off'; run: Run
           <p className={cx('text-[13.5px] leading-6', !isOn && 'text-muted')}><Cited text={b.summary} onCite={onCite} cites={cites} /></p>
 
           <div className="rounded-lg border border-line bg-subtle/50 px-3 py-2.5">
-            <div className="flex items-center gap-1.5 text-2xs font-medium uppercase tracking-wider text-faint"><UserRound size={12} />Who really decides</div>
+            <div className="flex items-center gap-1.5 text-xs font-medium text-faint"><UserRound size={12} />Who really decides</div>
             <div className={cx('mt-1 text-[13px] font-medium', !isOn && 'text-muted')}><Cited text={b.decision_maker} onCite={onCite} cites={cites} /></div>
             <div className="mt-1 text-xs leading-5 text-muted"><Cited text={b.vendor_profile} onCite={onCite} cites={cites} /></div>
           </div>
@@ -327,7 +327,7 @@ function BriefCol({ mode, run, onCite, onRerun }: { mode: 'on' | 'off'; run: Run
           )}
 
           <div>
-            <div className="mb-2 text-2xs font-medium uppercase tracking-wider text-faint">Tactics, ranked</div>
+            <div className="mb-2 text-xs font-medium text-faint">Tactics, ranked</div>
             {isOn ? (
               <ol className="space-y-2">
                 {b.tactics.map((t, i) => (
@@ -361,7 +361,7 @@ function BriefCol({ mode, run, onCite, onRerun }: { mode: 'on' | 'off'; run: Run
 
           {b.watch_outs.length > 0 && (
             <div>
-              <div className="mb-1.5 flex items-center gap-1.5 text-2xs font-medium uppercase tracking-wider text-faint"><ShieldAlert size={12} />Watch-outs</div>
+              <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-faint"><ShieldAlert size={12} />Watch-outs</div>
               <ul className="space-y-1.5">
                 {b.watch_outs.map((w, i) => <li key={i} className="flex gap-2 text-xs leading-5"><span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-warn" /><span><Cited text={w} onCite={onCite} cites={cites} /></span></li>)}
               </ul>

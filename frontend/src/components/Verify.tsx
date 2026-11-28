@@ -39,7 +39,7 @@ export function VerifyCard({ vendorId, items, onRerun }: { vendorId: string; ite
 
   return (
     <section aria-label="Needs verification" className="rounded-lg border border-warn/40 bg-warn/5 p-3">
-      <div className="flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wider text-warn">
+      <div className="flex items-center gap-1.5 text-xs font-semibold text-warn">
         <AlertTriangle size={13} aria-hidden />Needs verification · {items.length}
       </div>
       <p className="mt-1 text-xs leading-5 text-muted">Don't rely on these until the vendor confirms them.</p>

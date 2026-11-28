@@ -134,7 +134,7 @@ function Row({ id, label, error, hint, className, children }: {
   const desc = [hint && `${id}-hint`, error && `${id}-err`].filter(Boolean).join(' ') || undefined
   return (
     <div className={cx('flex min-w-0 flex-col gap-1', className)}>
-      <label htmlFor={id} className="text-2xs font-medium uppercase tracking-wider text-faint">{label}</label>
+      <label htmlFor={id} className="text-xs font-medium text-faint">{label}</label>
       {children({ id, 'aria-invalid': error ? true : undefined, 'aria-describedby': desc })}
       {hint && <div id={`${id}-hint`} className="text-2xs text-muted">{hint}</div>}
       {error && <div id={`${id}-err`} className="text-2xs text-bad">{error}</div>}
