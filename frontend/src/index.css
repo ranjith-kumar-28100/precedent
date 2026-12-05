@@ -2,47 +2,104 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Precedent "dark glow". Tokens are RGB triplets so Tailwind can add alpha (see tailwind.config.js).
+   Dark is the default theme; light is a secondary theme with the same token names.
+   Violet → cyan (mem → mem2) marks anything that comes from Hindsight memory; indigo (accent) is for actions;
+   lime / amber / coral are won / partial / lost. */
 :root {
-  --bg: 247 245 241; --panel: 255 255 255; --subtle: 241 238 232; --line: 227 221 211; --line2: 206 198 184;
-  --fg: 33 27 23; --muted: 109 98 87; --faint: 152 141 127;
-  --accent: 138 43 79; --accent-fg: 255 255 255; --accent-soft: 249 231 237;
-  --ok: 59 122 75; --warn: 162 103 14; --bad: 185 61 41;
-  --mem: 104 61 207; --mem-soft: 240 234 252; /* violet: used only where Hindsight memory is involved */
+  --bg: 246 247 252; --panel: 255 255 255; --subtle: 238 240 250; --line: 224 227 240; --line2: 203 207 226;
+  --fg: 12 14 32; --muted: 82 88 120; --faint: 128 134 165;
+  --accent: 79 70 229; --accent-fg: 255 255 255; --accent-soft: 236 237 255;
+  --mem: 124 58 237; --mem2: 8 145 178; --mem-soft: 243 238 255;
+  --ok: 77 124 15; --warn: 180 83 9; --bad: 225 29 72;
+  --glass: 255 255 255; --glass-a: .72;
   color-scheme: light;
 }
 .dark, .side-dark {
-  --bg: 17 15 13; --panel: 25 21 18; --subtle: 32 27 23; --line: 48 41 34; --line2: 67 58 48;
-  --fg: 239 233 225; --muted: 177 165 150; --faint: 128 117 103;
-  --accent: 224 136 165; --accent-fg: 17 14 12; --accent-soft: 48 28 38;
-  --ok: 110 196 140; --warn: 224 170 82; --bad: 229 128 96;
-  --mem: 180 155 255; --mem-soft: 41 31 71;
+  --bg: 7 8 15; --panel: 14 16 32; --subtle: 22 25 46; --line: 32 36 62; --line2: 50 55 90;
+  --fg: 236 238 255; --muted: 152 158 192; --faint: 106 112 148;
+  --accent: 109 112 245; --accent-fg: 255 255 255; --accent-soft: 30 32 74;
+  --mem: 167 139 250; --mem2: 34 211 238; --mem-soft: 34 26 72;
+  --ok: 163 230 53; --warn: 251 191 36; --bad: 251 113 133;
+  --glass: 18 20 40; --glass-a: .55;
   color-scheme: dark;
 }
-/* The sidebar is dark in both themes: it re-scopes the tokens, so everything inside just uses them. */
-.side-dark { --panel: 15 13 11; --subtle: 25 21 17; --line: 40 34 28; }
-.dark .side-dark { --panel: 13 11 10; }
-html, body, #root { height: 100%; }
-body { @apply bg-bg text-fg font-sans antialiased; font-feature-settings: 'cv11', 'ss01'; }
+/* The sidebar and the login brand panel are dark in both themes. */
+.side-dark { --panel: 10 11 24; --subtle: 20 22 42; --line: 30 33 58; }
+
+html, body, #root { min-height: 100%; }
+body { @apply bg-bg text-fg font-sans antialiased; font-feature-settings: 'ss01', 'cv11'; }
 .num { font-variant-numeric: tabular-nums; }
 h1, h2, h3 { text-wrap: balance; }
 :focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 2px; border-radius: 6px; }
-::selection { background: rgb(var(--accent) / 0.2); }
+::selection { background: rgb(var(--mem) / 0.3); }
 .scroll-thin { scrollbar-width: thin; scrollbar-color: rgb(var(--line2)) transparent; }
 
-/* Markdown */
+/* ---- Surfaces ---------------------------------------------------------------------------------------------- */
+.glass {
+  background: rgb(var(--glass) / var(--glass-a));
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid rgb(var(--line));
+}
+/* A 1px gradient border (violet → cyan) without changing layout. */
+.ring-mem { position: relative; }
+.ring-mem::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(135deg, rgb(var(--mem)), rgb(var(--mem2)) 60%, transparent);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.text-gradient-mem {
+  background: linear-gradient(100deg, rgb(var(--mem)), rgb(var(--mem2)));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.bg-gradient-mem { background-image: linear-gradient(110deg, rgb(var(--mem)), rgb(var(--mem2))); }
+.bg-hero-mem {
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgb(var(--mem) / .28), transparent 55%),
+    radial-gradient(90% 120% at 100% 100%, rgb(var(--mem2) / .20), transparent 60%),
+    rgb(var(--panel));
+}
+/* Faint film grain over the page so large dark areas don't band. */
+.noise::after {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 1; opacity: .035; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+:root:not(.dark) .noise::after { opacity: .02; }
+
+/* Slow drifting colour behind the page: the "aurora". */
+@keyframes drift1 { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(6%,4%) scale(1.12); } }
+@keyframes drift2 { 0%,100% { transform: translate(0,0) scale(1.05); } 50% { transform: translate(-5%,6%) scale(.95); } }
+.aurora { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.aurora i { position: absolute; border-radius: 50%; filter: blur(90px); opacity: .22; }
+.aurora i:nth-child(1) { width: 48vw; height: 48vw; left: -8vw; top: -18vw; background: rgb(var(--mem)); animation: drift1 26s ease-in-out infinite; }
+.aurora i:nth-child(2) { width: 40vw; height: 40vw; right: -10vw; top: 10vh; background: rgb(var(--mem2)); animation: drift2 32s ease-in-out infinite; opacity: .14; }
+.aurora i:nth-child(3) { width: 30vw; height: 30vw; left: 30vw; bottom: -20vw; background: rgb(var(--accent)); animation: drift1 38s ease-in-out infinite reverse; opacity: .12; }
+:root:not(.dark) .aurora i { opacity: .10; }
+
+@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgb(var(--mem2) / .55); } 100% { box-shadow: 0 0 0 10px rgb(var(--mem2) / 0); } }
+.pulse { animation: pulse-ring 1.6s ease-out; }
+@keyframes flow { to { stroke-dashoffset: -24; } }
+.flow { stroke-dasharray: 4 8; animation: flow 1s linear infinite; }
+
+/* ---- Markdown ---------------------------------------------------------------------------------------------- */
 .md { @apply text-[13.5px] leading-6 text-fg; }
 .md > * + * { margin-top: .6em; }
-.md h1, .md h2 { @apply text-[15px] font-semibold mt-4; }
+.md h1, .md h2 { @apply font-serif text-[16px] font-semibold mt-4; }
 .md h3, .md h4 { @apply text-[13.5px] font-semibold mt-3; }
 .md ul { @apply list-disc pl-5 space-y-1; }
 .md ol { @apply list-decimal pl-5 space-y-1; }
+.md li::marker { color: rgb(var(--mem)); }
 .md strong { @apply font-semibold; }
 .md code { @apply font-mono text-[12px] bg-subtle px-1 py-0.5 rounded; }
 .md a { @apply text-accent underline underline-offset-2; }
 .md table { @apply text-[12.5px] w-full; }
 .md th, .md td { @apply border border-line px-2 py-1 text-left; }
 
-@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.rise { animation: rise .45s cubic-bezier(.2,.7,.2,1) both; }
-@media (prefers-reduced-motion: reduce) { .rise { animation: none; } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise .5s cubic-bezier(.2,.7,.2,1) both; }
 .fade-r { mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent); }
+@media (prefers-reduced-motion: reduce) {
+  .rise, .pulse, .flow, .aurora i { animation: none !important; }
+}

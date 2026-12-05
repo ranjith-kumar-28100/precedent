@@ -4,7 +4,7 @@ import { EVAL, HISTORY, UPCOMING, VENDORS } from './data'
 import { MEMORY } from './memory'
 import { ApiError } from '../lib/api'
 import { tacticLabel } from '../lib/format'
-import type { BriefResp, Citation, Episode, Ledger, LedgerOp, NewVendor, RecallHit, RecallResp, Suggestions, Upcoming, Vendor } from '../lib/types'
+import type { BriefResp, Citation, Episode, Ledger, LedgerOp, NewVendor, Overview, RecallHit, RecallResp, Suggestions, Upcoming, Vendor } from '../lib/types'
 
 const sleep = (t: number) => new Promise((r) => setTimeout(r, t))
 const H = HISTORY as Episode[]
@@ -292,6 +292,56 @@ function suggestions(vid: string | null): Suggestions {
   return { vendor_id: vid, questions: qs.slice(0, 4), source: 'history' }
 }
 
+// Mirrors GET /api/overview in app/main.py: Home page summary computed from the episode log.
+function overview(): Overview {
+  const count = (xs: Episode[], o: string) => xs.filter((e) => e.outcome === o).length
+  const r4 = (x: number) => Math.round(x * 1e4) / 1e4
+  const disc = H.map((e) => e.final_discount).sort((a, b) => a - b)
+  const mid = disc.length ? (disc.length % 2 ? disc[(disc.length - 1) / 2] : (disc[disc.length / 2 - 1] + disc[disc.length / 2]) / 2) : 0
+  const wins = count(H, 'won')
+  const picks = (eps: Episode[]) => {
+    const by: Record<string, { wins: number; lost: number; bestWin: number }> = {}
+    for (const e of eps) {
+      const r = (by[e.tactic_used] ??= { wins: 0, lost: 0, bestWin: 0 })
+      if (e.outcome === 'won') { r.wins++; r.bestWin = Math.max(r.bestWin, e.final_discount) } else if (e.outcome === 'lost') r.lost++
+    }
+    const ts = Object.keys(by)
+    const best = ts.filter((t) => by[t].wins).sort((a, b) => by[b].wins - by[a].wins || by[b].bestWin - by[a].bestWin || a.localeCompare(b))[0] ?? null
+    const avoid = ts.filter((t) => by[t].lost && !by[t].wins).sort((a, b) => by[b].lost - by[a].lost || a.localeCompare(b))[0] ?? null
+    return { best, avoid }
+  }
+  const vendors = VENDORS.map((v) => {
+    const mine = episodesOf(v.id), w = count(mine, 'won'), { best, avoid } = picks(mine)
+    return { id: v.id, name: v.name, category: v.category, episodes: mine.length, wins: w, win_rate: mine.length ? r4(w / mine.length) : 0,
+      best_discount: Math.max(0, ...mine.map((e) => e.final_discount)), last_date: mine[mine.length - 1]?.date ?? null,
+      best_tactic: best, avoid_tactic: avoid, list_price_usd_annual: v.list_price_usd_annual }
+  })
+  const cells = new Map<string, Overview['grid'][number]>()
+  for (const e of H) {
+    const k = `${e.vendor_id}|${e.tactic_used}`
+    const c = cells.get(k) ?? { vendor_id: e.vendor_id!, tactic: e.tactic_used, tries: 0, wins: 0, lost: 0, best: 0 }
+    c.tries++; if (e.outcome === 'won') c.wins++; if (e.outcome === 'lost') c.lost++
+    c.best = Math.max(c.best, e.final_discount)
+    cells.set(k, c)
+  }
+  const byMonth: Record<string, Episode[]> = {}
+  for (const e of H) (byMonth[e.date.slice(0, 7)] ??= []).push(e)
+  const months = Object.keys(byMonth).sort().map((m) => {
+    const xs = byMonth[m]
+    return { month: m, won: count(xs, 'won'), partial: count(xs, 'partial'), lost: count(xs, 'lost'), avg_discount: r4(xs.reduce((a, e) => a + e.final_discount, 0) / xs.length) }
+  })
+  const have = new Set((UPCOMING as Upcoming[]).map((u) => u.vendor_id))
+  const firsts = [...CREATED].filter((id) => !have.has(id)).map((id) => ({ vendor_id: id, objective: `First negotiation with ${vendorName(id)}: open at 18% off list`,
+    deadline: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10) }))
+  const due = [...(UPCOMING as Upcoming[]), ...firsts].map((u) => ({ vendor_id: u.vendor_id, name: vendorName(u.vendor_id), objective: u.objective, deadline: u.deadline }))
+    .sort((a, b) => a.deadline.localeCompare(b.deadline))
+  return {
+    totals: { episodes: H.length, vendors: VENDORS.length, wins, partial: count(H, 'partial'), lost: count(H, 'lost'),
+      win_rate: H.length ? r4(wins / H.length) : 0, median_discount: r4(mid), best_discount: disc[disc.length - 1] ?? 0 },
+    vendors, tactics: [...new Set(H.map((e) => e.tactic_used))].sort(), grid: [...cells.values()], months, due,
+  }
+}
+
 export async function mockApi(path: string, body?: any): Promise<unknown> {
   await sleep(200 + Math.random() * 250)
   const vid = path.split('/')[2]
@@ -302,6 +352,7 @@ export async function mockApi(path: string, body?: any): Promise<unknown> {
         bank_stats: { documents: 61 + counts().retain, memories: 344, observations: 157, reflect: 45 + counts().reflect } }
     case path === '/vendors': return body === undefined ? VENDORS.map((v) => ({ ...v })) : addVendor(body)
     case path === '/upcoming': return UPCOMING
+    case path === '/overview': return overview()
     case path === '/eval/cached': return { ...EVAL, status: 'done' }
     case path.startsWith('/ledger'): return { counts: counts(), ops: OPS.slice(0, 100) }
     case path === '/brief':
