@@ -1,4 +1,4 @@
-import { X } from 'lucide-react'
+import { Building2, X } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ApiError, api } from '../lib/api'
 import { useAppData } from '../lib/hooks'
@@ -77,9 +77,11 @@ export function AddVendorPanel({ id, onClose, onAdded }: { id?: string; onClose:
   }
 
   return (
-    <Card>
-      <div id={id}>
-        <CardHeader title="Add vendor" sub="Creates the vendor and its Hindsight memory. It starts with no negotiation history."
+    <Card className="relative overflow-hidden !border-accent/35 shadow-glow-accent">
+      <div aria-hidden className="pointer-events-none absolute -left-16 -top-16 h-48 w-48 rounded-full bg-accent/20 blur-3xl" />
+      <div id={id} className="relative">
+        <CardHeader icon={<span className="grid h-7 w-7 place-items-center rounded-lg bg-gradient-to-br from-accent to-mem text-accent-fg shadow-glow-accent"><Building2 size={14} aria-hidden /></span>}
+          title="Add vendor" sub="Creates the vendor and its Hindsight memory. It starts with no negotiation history."
           right={<Button size="sm" variant="ghost" onClick={onClose} aria-label="Close add vendor form"><X size={14} /></Button>} />
         <form noValidate className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
           onSubmit={(e) => { e.preventDefault(); submit() }}
@@ -111,7 +113,7 @@ export function AddVendorPanel({ id, onClose, onAdded }: { id?: string; onClose:
             {(p) => <textarea {...p} className={cx(inputCls, 'h-20 py-2')} value={f.notes} onChange={set('notes')} onBlur={blur('notes')}
               placeholder="Who signs off on discounts, past pricing, how they negotiate…" />}
           </Row>
-          {error && <p role="alert" className="text-xs text-bad sm:col-span-2 lg:col-span-4">{error}</p>}
+          {error && <p role="alert" className="rounded-xl border border-bad/30 bg-bad/10 px-3 py-2 text-xs text-bad sm:col-span-2 lg:col-span-4">{error}</p>}
           <div className="flex flex-wrap items-center gap-3 sm:col-span-2 lg:col-span-4">
             <Button variant="primary" type="submit" disabled={saving || !valid} aria-busy={saving}>
               {saving ? 'Adding and retaining…' : 'Add vendor and retain to memory'}
@@ -137,7 +139,7 @@ function Row({ id, label, error, hint, className, children }: {
       <label htmlFor={id} className="text-xs font-medium text-faint">{label}</label>
       {children({ id, 'aria-invalid': error ? true : undefined, 'aria-describedby': desc })}
       {hint && <div id={`${id}-hint`} className="text-2xs text-muted">{hint}</div>}
-      {error && <div id={`${id}-err`} className="text-2xs text-bad">{error}</div>}
+      {error && <div id={`${id}-err`} className="text-2xs text-warn">{error}</div>}
     </div>
   )
 }

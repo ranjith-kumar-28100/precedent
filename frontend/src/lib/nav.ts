@@ -23,9 +23,21 @@ export function openDeal(vendorId: string, go: (r: Route) => void) {
   dispatchEvent(new CustomEvent('precedent:deal', { detail: vendorId }))
 }
 
-/** Read and clear a one-shot query parameter set by openVendor/openDeal. */
+// Remembers a just-taken value briefly: React (StrictMode, dev) runs state initializers twice, and the
+// second call must see the same value even though the first one already removed it from the URL.
+const taken = new Map<string, { v: string; at: number }>()
+
+/** Read and clear a one-shot query parameter set by openVendor/openDeal, so it doesn't re-apply on the next visit. */
 export function takeParam(key: string): string | null {
   const q = new URLSearchParams(location.search)
   const v = q.get(key)
+  if (v === null) {
+    const t = taken.get(key)
+    return t && Date.now() - t.at < 1000 ? t.v : null
+  }
+  taken.set(key, { v, at: Date.now() })
+  q.delete(key)
+  const rest = q.toString()
+  history.replaceState(null, '', `${rest ? `?${rest}` : location.pathname}${location.hash}`)
   return v
 }

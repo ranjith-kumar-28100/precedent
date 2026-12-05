@@ -268,9 +268,9 @@ export function GlowStat({ label, value, sub, spark, tone = 'mem', icon }: {
   return (
     <Spotlight tone={tone} className="p-4 sm:p-5">
       <div className="flex items-center gap-2 text-xs font-medium text-muted">{icon}{label}</div>
-      <div className="mt-2 flex items-end justify-between gap-3">
-        <div className={cx('num font-display text-[40px] font-semibold leading-none tracking-tight', tone === 'mem' ? 'text-gradient-mem' : tone === 'ok' ? 'text-ok' : 'text-accent')}>{value}</div>
-        {spark && <Sparkline values={spark} tone={tone} />}
+      <div className="mt-2 flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
+        <div className={cx('num font-display text-[34px] font-semibold leading-none tracking-tight sm:text-[40px]', tone === 'mem' ? 'text-gradient-mem' : tone === 'ok' ? 'text-ok' : 'text-accent')}>{value}</div>
+        {spark && <Sparkline values={spark} tone={tone} className="max-w-full" />}
       </div>
       {sub && <div className="mt-2 text-xs text-muted">{sub}</div>}
     </Spotlight>

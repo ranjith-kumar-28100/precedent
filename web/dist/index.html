@@ -3,18 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#07080F" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=swap" rel="stylesheet" />
     <title>Precedent</title>
     <script>
-      try { var t = localStorage.getItem('precedent-theme'); var d = t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; if (d) document.documentElement.classList.add('dark') } catch (e) {}
+      try { var t = localStorage.getItem('precedent-theme'); var d = t === 'light' ? false : t === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : true; if (d) document.documentElement.classList.add('dark') } catch (e) {}
     </script>
-    <script type="module" crossorigin src="/assets/index-rZLGVoWt.js"></script>
+    <script type="module" crossorigin src="/assets/index-Drtj3FL0.js"></script>
     <link rel="modulepreload" crossorigin href="/assets/markdown-57A73N1x.js">
-    <link rel="modulepreload" crossorigin href="/assets/charts-C3sjVy87.js">
-    <link rel="stylesheet" crossorigin href="/assets/index-CSb_rAg6.css">
+    <link rel="modulepreload" crossorigin href="/assets/charts-C0Z5iQx9.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-DVWsQXcd.css">
   </head>
   <body>
     <div id="root"></div>

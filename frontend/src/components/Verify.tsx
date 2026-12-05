@@ -38,14 +38,17 @@ export function VerifyCard({ vendorId, items, onRerun }: { vendorId: string; ite
   }
 
   return (
-    <section aria-label="Needs verification" className="rounded-lg border border-warn/40 bg-warn/5 p-3">
-      <div className="flex items-center gap-1.5 text-xs font-semibold text-warn">
-        <AlertTriangle size={13} aria-hidden />Needs verification · {items.length}
+    <section aria-label="Needs verification" className="relative overflow-hidden rounded-2xl border border-warn/35 bg-warn/[0.05] p-3.5 shadow-[0_10px_36px_-16px_rgb(var(--warn)/.55)] backdrop-blur-md">
+      <div aria-hidden className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-warn/15 blur-2xl" />
+      <div className="relative flex items-center gap-2">
+        <span className="grid h-7 w-7 place-items-center rounded-lg bg-warn/15 text-warn ring-1 ring-warn/40"><AlertTriangle size={14} aria-hidden /></span>
+        <span className="font-display text-[14px] font-semibold text-warn">Needs verification</span>
+        <span className="num rounded-full bg-warn/15 px-1.5 font-mono text-[11px] font-semibold text-warn">{items.length}</span>
       </div>
-      <p className="mt-1 text-xs leading-5 text-muted">Don't rely on these until the vendor confirms them.</p>
-      <ul className="mt-2 space-y-2">
+      <p className="relative mt-1.5 text-xs leading-5 text-muted">Don't rely on these until the vendor confirms them.</p>
+      <ul className="relative mt-2.5 space-y-2">
         {items.map((it, i) => (
-          <li key={i} className="rounded-md border border-line bg-panel px-3 py-2">
+          <li key={i} className="rounded-xl border border-line border-l-2 border-l-warn/70 bg-panel/60 px-3 py-2">
             <div className="text-[13px] font-medium">{it.claim}</div>
             <div className="mt-0.5 text-xs leading-5 text-muted"><span className="font-medium text-fg">Why: </span>{it.reason}</div>
             <div className="num mt-0.5 text-xs text-muted"><span className="font-medium text-fg">Last evidence: </span>{it.last_evidence_date ?? 'none'}</div>
@@ -56,12 +59,12 @@ export function VerifyCard({ vendorId, items, onRerun }: { vendorId: string; ite
 
       {error && <div className="mt-2"><ErrorBanner error={error} /></div>}
 
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="relative mt-3 flex flex-wrap gap-2">
         <Button size="sm" onClick={makeDraft} disabled={drafting || !canAct}><Mail size={13} />{drafting ? 'Drafting…' : draft ? 'Redraft' : 'Draft confirmation to vendor'}</Button>
       </div>
 
       {draft && (
-        <div className="mt-3 space-y-2 rounded-md border border-line bg-panel p-3 text-xs">
+        <div className="rise relative mt-3 space-y-2 rounded-xl border border-accent/30 bg-accent-soft/30 p-3 text-xs shadow-glow-accent">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 space-y-0.5">
               <div><span className="text-faint">To: </span><span className="font-medium">{draft.to}</span></div>
@@ -74,7 +77,7 @@ export function VerifyCard({ vendorId, items, onRerun }: { vendorId: string; ite
         </div>
       )}
 
-      <div className="mt-3 space-y-2">
+      <div className="relative mt-3 space-y-2">
         {items.length > 1 && (
           <label className="block text-xs">
             <span className="text-muted">Which claim did they confirm?</span>
@@ -93,7 +96,7 @@ export function VerifyCard({ vendorId, items, onRerun }: { vendorId: string; ite
             <ShieldCheck size={13} />{state === 'saving' ? 'Saving…' : 'Save as verified'}
           </Button>
           {state === 'saved' && (<>
-            <span role="status" className="text-xs text-ok">Saved to Hindsight as a verified fact.</span>
+            <span role="status" className="rounded-full bg-ok/10 px-2 py-0.5 text-xs text-ok ring-1 ring-ok/30">Saved to Hindsight as a verified fact.</span>
             <Button size="sm" onClick={onRerun}><RotateCw size={13} />Re-run brief</Button>
           </>)}
         </div>
