@@ -1,12 +1,15 @@
-import { Activity, BookOpen, Database, FileText, Info, LineChart, LogOut, Menu, MessageSquare, Monitor, Moon, Search, Sun, UserCog, UserRound, X } from 'lucide-react'
+import { motion } from 'framer-motion'
+import { Activity, BookOpen, Command, Database, FileText, Info, LayoutDashboard, LineChart, LogOut, Menu, MessageSquare, Monitor, Moon, Search, Sun, UserCog, UserRound, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { CommandPalette } from './CommandPalette'
 import { MOCK } from '../lib/api'
 import { useAppData } from '../lib/hooks'
 import { LogoMark } from './Logo'
 import { Badge, cx } from './ui'
 
-export type Route = 'brief' | 'vendor' | 'explorer' | 'chat' | 'curve' | 'activity' | 'users'
+export type Route = 'home' | 'brief' | 'vendor' | 'explorer' | 'chat' | 'curve' | 'activity' | 'users'
 export const NAV: { id: Route; label: string; icon: typeof FileText; group: string; hint: string }[] = [
+  { id: 'home', label: 'Home', icon: LayoutDashboard, group: 'Overview', hint: 'Everything your negotiation memory knows' },
   { id: 'brief', label: 'Brief', icon: FileText, group: 'Negotiate', hint: 'Memory ON vs OFF for an upcoming deal' },
   { id: 'chat', label: 'Ask memory', icon: MessageSquare, group: 'Negotiate', hint: 'Chat over every past negotiation' },
   { id: 'vendor', label: 'Vendor memory', icon: BookOpen, group: 'Hindsight', hint: 'Playbook, versions, episodes' },
@@ -19,13 +22,13 @@ export const NAV: { id: Route; label: string; icon: typeof FileText; group: stri
 type ThemePref = 'light' | 'system' | 'dark'
 function useTheme(): [ThemePref, (t: ThemePref) => void] {
   const [pref, setPref] = useState<ThemePref>(() => {
-    try { return (localStorage.getItem('precedent-theme') as ThemePref) || 'system' } catch { return 'system' }
+    try { return (localStorage.getItem('precedent-theme') as ThemePref) || 'dark' } catch { return 'dark' }
   })
   useEffect(() => {
     const mq = matchMedia('(prefers-color-scheme: dark)')
     const apply = () => document.documentElement.classList.toggle('dark', pref === 'dark' || (pref === 'system' && mq.matches))
     apply()
-    try { pref === 'system' ? localStorage.removeItem('precedent-theme') : localStorage.setItem('precedent-theme', pref) } catch { /* storage blocked */ }
+    try { localStorage.setItem('precedent-theme', pref) } catch { /* storage blocked */ }
     mq.addEventListener('change', apply)
     return () => mq.removeEventListener('change', apply)
   }, [pref])
@@ -37,7 +40,7 @@ function ThemeSwitch() {
   const opts: { v: ThemePref; icon: typeof Sun; label: string }[] = [
     { v: 'light', icon: Sun, label: 'Light' }, { v: 'system', icon: Monitor, label: 'System' }, { v: 'dark', icon: Moon, label: 'Dark' }]
   return (
-    <div role="radiogroup" aria-label="Theme" className="inline-flex rounded-lg border border-line bg-subtle p-0.5">
+    <div role="radiogroup" aria-label="Theme" className="inline-flex rounded-xl border border-line bg-subtle/60 p-0.5">
       {opts.map(({ v, icon: I, label }) => (
         <button key={v} role="radio" aria-checked={pref === v} aria-label={label} title={label} onClick={() => setPref(v)}
           className={cx('grid h-6 w-7 place-items-center rounded-md', pref === v ? 'bg-panel text-fg shadow-card' : 'text-faint hover:text-fg')}>
@@ -53,28 +56,34 @@ function Sidebar({ route, go, onClose }: { route: Route; go: (r: Route) => void;
   const nav = NAV.filter((n) => n.id !== 'users' || isAdmin)
   const groups = [...new Set(nav.map((n) => n.group))]
   return (
-    <nav className="side-dark flex h-full flex-col gap-5 bg-panel px-3 py-4 text-fg" aria-label="Main">
+    <nav className="side-dark relative flex h-full flex-col gap-5 overflow-hidden bg-panel/95 px-3 py-4 text-fg" aria-label="Main">
+      <div aria-hidden className="pointer-events-none absolute -left-16 -top-24 h-64 w-64 rounded-full bg-mem/20 blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute -bottom-24 -right-20 h-56 w-56 rounded-full bg-mem2/10 blur-3xl" />
       <div className="flex items-center justify-between px-2">
-        <a href="#brief" className="flex items-center gap-2.5" onClick={() => go('brief')}>
+        <a href="#home" className="relative flex items-center gap-2.5" onClick={() => go('home')}>
           <LogoMark size={26} />
           <div className="leading-tight">
-            <div className="font-serif text-[15px] font-semibold tracking-tight text-fg">Precedent</div>
+            <div className="font-display text-[17px] font-semibold tracking-tight text-fg">Precedent</div>
             <div className="text-2xs text-muted">Negotiation memory</div>
           </div>
         </a>
         {onClose && <button onClick={onClose} aria-label="Close menu" className="rounded-md p-1 text-muted hover:bg-subtle hover:text-fg lg:hidden"><X size={16} /></button>}
       </div>
-      <div className="flex flex-1 flex-col gap-4 overflow-y-auto scroll-thin">
+      <div className="relative flex flex-1 flex-col gap-4 overflow-y-auto scroll-thin">
         {groups.map((g) => (
           <div key={g}>
-            <div className="px-2 pb-1.5 text-xs font-medium text-muted/80">{g}</div>
+            <div className="px-2 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-faint">{g}</div>
             <ul className="space-y-0.5">
               {nav.filter((n) => n.group === g).map(({ id, label, icon: I }) => (
                 <li key={id}>
                   <a href={`#${id}`} onClick={() => go(id)} aria-current={route === id ? 'page' : undefined}
-                    className={cx('flex h-8 items-center gap-2.5 rounded-lg px-2 text-[13px] font-medium transition-colors',
-                      route === id ? 'bg-accent-soft text-accent' : 'text-muted hover:bg-subtle hover:text-fg')}>
-                    <I size={15} strokeWidth={2} />{label}
+                    className={cx('relative flex h-9 items-center gap-2.5 rounded-xl px-2.5 text-[13.5px] font-medium transition-colors',
+                      route === id ? 'text-fg' : 'text-muted hover:bg-subtle/70 hover:text-fg')}>
+                    {route === id && (
+                      <motion.span layoutId="nav-active" aria-hidden transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                        className="absolute inset-0 rounded-xl bg-gradient-to-r from-mem/25 to-mem2/10 ring-1 ring-mem/40 shadow-[0_0_24px_-6px_rgb(var(--mem)/.7)]" />
+                    )}
+                    <I size={16} strokeWidth={2} className={cx('relative', route === id && 'text-mem2')} /><span className="relative">{label}</span>
                   </a>
                 </li>
               ))}
@@ -83,9 +92,9 @@ function Sidebar({ route, go, onClose }: { route: Route; go: (r: Route) => void;
         ))}
       </div>
       <SignedIn />
-      <div className="space-y-2 rounded-lg border border-mem/25 bg-mem-soft/40 p-3 text-xs">
+      <div className="ring-mem relative space-y-2 rounded-2xl bg-mem-soft/40 p-3 text-xs">
         <div className="flex items-center justify-between">
-          <span className="flex items-center gap-1.5 font-medium text-fg"><Database size={13} className="text-mem" aria-hidden />Hindsight</span>
+          <span className="flex items-center gap-1.5 font-medium text-fg"><MemoryPulse />Hindsight</span>
           <Badge tone={health?.hindsight ? 'ok' : health ? 'bad' : 'neutral'} dot>{health ? (health.hindsight ? 'Online' : 'Offline') : '…'}</Badge>
         </div>
         <div className="num truncate font-mono text-2xs text-muted">{health?.bank_id ?? 'precedent-procurement'}</div>
@@ -100,8 +109,8 @@ function Sidebar({ route, go, onClose }: { route: Route; go: (r: Route) => void;
           return (<>
             <div className="num grid grid-cols-3 gap-1 pt-1 text-center">
               {tiles.map(([n, k, tip]) => (
-                <div key={k} title={tip} className="rounded-md bg-panel/70 py-1.5">
-                  <div className="text-[15.5px] font-semibold leading-5 tracking-tight text-mem">{n}</div>
+                <div key={k} title={tip} className="rounded-lg bg-panel/70 py-1.5">
+                  <div className="text-gradient-mem font-display text-[17px] font-semibold leading-5 tracking-tight">{n}</div>
                   <div className="text-[10px] text-muted">{k}</div>
                 </div>
               ))}
@@ -114,11 +123,25 @@ function Sidebar({ route, go, onClose }: { route: Route; go: (r: Route) => void;
   )
 }
 
+/** Database icon that pulses each time the session's recall/retain count changes: memory being used, live. */
+function MemoryPulse() {
+  const { health } = useAppData()
+  const n = (health?.ledger_counts?.recall ?? 0) + (health?.ledger_counts?.retain ?? 0) + (health?.ledger_counts?.reflect ?? 0)
+  const prev = useRef(n)
+  const [beat, setBeat] = useState(0)
+  useEffect(() => { if (n !== prev.current) { prev.current = n; setBeat((b) => b + 1) } }, [n])
+  return (
+    <span key={beat} className={cx('grid h-5 w-5 place-items-center rounded-full bg-mem/20', beat > 0 && 'pulse')} title="Pulses when memory is used">
+      <Database size={11} className="text-mem2" aria-hidden />
+    </span>
+  )
+}
+
 function SignedIn() {
   const { user, signOut } = useAppData()
   if (!user || !signOut) return null
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-line px-2.5 py-2 text-xs">
+    <div className="relative flex items-center gap-2 rounded-xl border border-line bg-subtle/50 px-2.5 py-2 text-xs">
       <UserRound size={14} className="shrink-0 text-muted" aria-hidden />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
@@ -152,12 +175,12 @@ function DataInfo() {
     <div ref={wrap} className="relative">
       <button ref={btn} type="button" aria-label="About this data" title="About this data" aria-haspopup="dialog" aria-expanded={open} aria-controls="data-info-panel"
         onClick={() => setOpen((o) => !o)}
-        className={cx('grid h-7 w-7 place-items-center rounded-lg border border-line', open ? 'bg-subtle text-fg' : 'bg-panel text-muted hover:bg-subtle hover:text-fg')}>
+        className={cx('grid h-7 w-7 place-items-center rounded-xl border border-line', open ? 'bg-subtle text-fg' : 'bg-panel/60 text-muted hover:bg-subtle hover:text-fg')}>
         <Info size={14} />
       </button>
       {open && (
         <div id="data-info-panel" role="dialog" aria-label="About this data"
-          className="rise absolute right-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-panel p-3 text-xs shadow-pop">
+          className="rise glass absolute right-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-2xl p-3 text-xs shadow-pop">
           <dl className="space-y-2">
             <div>
               <dt className="text-xs font-medium text-faint">Data</dt>
@@ -184,34 +207,46 @@ function DataInfo() {
 export function Layout({ route, go, children }: { route: Route; go: (r: Route) => void; children: ReactNode }) {
   const { health } = useAppData()
   const [open, setOpen] = useState(false)
+  const [palette, setPalette] = useState(false)
   const cur = NAV.find((n) => n.id === route)!
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette((p) => !p) } }
+    addEventListener('keydown', k)
+    return () => removeEventListener('keydown', k)
+  }, [])
   return (
-    <div className="flex min-h-full">
-      <aside className="side-dark hidden w-60 shrink-0 border-r border-line bg-panel text-fg lg:block"><div className="sticky top-0 h-screen"><Sidebar route={route} go={go} /></div></aside>
+    <div className="noise relative flex min-h-screen">
+      <div className="aurora" aria-hidden><i /><i /><i /></div>
+      <aside className="side-dark relative z-10 hidden w-64 shrink-0 border-r border-line bg-panel text-fg lg:block"><div className="sticky top-0 h-screen"><Sidebar route={route} go={go} /></div></aside>
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden">
-          <div className="absolute inset-0 bg-fg/30" onClick={() => setOpen(false)} />
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setOpen(false)} />
           <div className="absolute inset-y-0 left-0 w-64 shadow-pop"><Sidebar route={route} go={(r) => { go(r); setOpen(false) }} onClose={() => setOpen(false)} /></div>
         </div>
       )}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-bg/85 px-4 backdrop-blur sm:px-6">
+      <div className="relative z-10 flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b border-line/70 bg-bg/60 px-4 backdrop-blur-xl sm:px-6">
           <button onClick={() => setOpen(true)} aria-label="Open menu" className="-ml-1 rounded-md p-1.5 text-muted hover:bg-subtle lg:hidden"><Menu size={18} /></button>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate font-serif text-[19px] font-semibold leading-tight tracking-tight">{cur.label}</h1>
+            <h1 className="truncate font-display text-[21px] font-semibold leading-tight tracking-tight">{cur.label}</h1>
             <p className="hidden truncate text-xs text-muted sm:block">{cur.hint}</p>
           </div>
           <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setPalette(true)} aria-label="Search pages and vendors"
+              className="hidden h-8 items-center gap-2 rounded-xl border border-line bg-panel/60 pl-2.5 pr-1.5 text-xs text-muted hover:border-line2 hover:text-fg md:inline-flex">
+              <Search size={13} />Jump to…<kbd className="ml-2 inline-flex items-center gap-0.5 rounded-md border border-line bg-subtle px-1.5 py-0.5 font-mono text-[10px]"><Command size={10} />K</kbd>
+            </button>
             {MOCK && <Badge tone="warn">Mock data</Badge>}
             <span className="hidden sm:inline-flex"><Badge tone={!health ? 'neutral' : health.hindsight ? 'ok' : 'bad'} dot>{!health ? 'Hindsight…' : health.hindsight ? 'Hindsight online' : 'Hindsight offline'}</Badge></span>
             <DataInfo />
             <ThemeSwitch />
           </div>
         </header>
-        <main className="min-w-0 flex-1 px-4 py-5 sm:px-6 sm:py-6">
-          <div className="mx-auto max-w-[1280px]">{children}</div>
+        <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 sm:py-8">
+          <div className="mx-auto max-w-[1320px]">{children}</div>
         </main>
       </div>
+      <CommandPalette open={palette} onClose={() => setPalette(false)} go={go} />
     </div>
   )
 }
