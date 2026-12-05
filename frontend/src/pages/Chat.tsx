@@ -62,7 +62,7 @@ function Waiting({ memory }: { memory: boolean }) {
 }
 
 export default function Chat() {
-  const { vendors, vendorName, refreshHealth } = useAppData()
+  const { vendors, vendorName, refreshHealth, canAct } = useAppData()
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [text, setText] = useState('')
   const [mem, setMem] = useState<'on' | 'off'>('on')
@@ -76,7 +76,7 @@ export default function Chat() {
 
   const send = async (q = text) => {
     q = q.trim()
-    if (!q || busy) return
+    if (!q || busy || !canAct) return
     const next: Msg[] = [...msgs, { role: 'user', content: q }]
     setMsgs(next); setText(''); setBusy(true); setErr(null)
     try {
@@ -147,10 +147,11 @@ export default function Chat() {
       <form className={empty ? 'mt-1' : 'sticky bottom-0 mt-5 bg-gradient-to-t from-bg via-bg to-transparent pb-2 pt-4'} onSubmit={(e) => { e.preventDefault(); send() }}>
         <div className="flex items-end gap-2 rounded-2xl border border-line bg-panel p-2 shadow-card focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/15">
           <textarea rows={1} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message"
+            disabled={!canAct} title={!canAct ? 'Your role can view this, not run it' : undefined}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
             placeholder={mem === 'on' ? `Ask about ${scope ? vendorName(scope) : 'any vendor'}…` : 'Memory is off: general advice only'}
-            className="max-h-40 min-h-[36px] flex-1 resize-none bg-transparent px-2 py-2 text-[13.5px] placeholder:text-faint focus:outline-none" />
-          <Button variant="primary" type="submit" disabled={!text.trim() || busy} aria-label="Send" className="h-9 w-9 !px-0"><ArrowUp size={16} /></Button>
+            className="max-h-40 min-h-[36px] flex-1 resize-none bg-transparent px-2 py-2 text-[13.5px] placeholder:text-faint focus:outline-none disabled:cursor-not-allowed disabled:opacity-60" />
+          <Button variant="primary" type="submit" disabled={!text.trim() || busy || !canAct} aria-label="Send" className="h-9 w-9 !px-0"><ArrowUp size={16} /></Button>
         </div>
         <p className="mt-1.5 text-center text-2xs text-faint"><Kbd>Enter</Kbd> to send · <Kbd>Shift</Kbd>+<Kbd>Enter</Kbd> new line</p>
       </form>
@@ -161,7 +162,9 @@ export default function Chat() {
               <div key={i} aria-hidden className="space-y-2 rounded-xl border border-line bg-panel px-3.5 py-3"><Skeleton className="h-3 w-5/6" /><Skeleton className="h-3 w-1/2" /></div>
             ))
             : (suggs.data?.questions ?? SUGGS).map((s) => (
-              <button key={s} onClick={() => send(s)} className="rounded-xl border border-line bg-panel px-3.5 py-3 text-left text-[13px] hover:border-accent/40 hover:bg-accent-soft/40">{s}</button>
+              <button key={s} onClick={() => send(s)} disabled={!canAct}
+                title={!canAct ? 'Your role can view this, not run it' : undefined}
+                className="rounded-xl border border-line bg-panel px-3.5 py-3 text-left text-[13px] hover:border-accent/40 hover:bg-accent-soft/40 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-line disabled:hover:bg-panel">{s}</button>
             ))}
         </div>
       )}

@@ -74,11 +74,20 @@ def offline(monkeypatch):
     return fake
 
 
+@pytest.fixture(scope="session")
+def postgres_container():
+    from testcontainers.postgres import PostgresContainer
+    with PostgresContainer("postgres:16-alpine") as pg:
+        yield pg
+
+
 @pytest.fixture
-def api(monkeypatch, tmp_path):
+def api(monkeypatch, tmp_path, postgres_container):
     from fastapi.testclient import TestClient
-    from app import auth, main
-    monkeypatch.setattr(auth, "db_path", lambda: tmp_path / "precedent.db")
+    from app import auth, db, main
+    monkeypatch.setenv("DATABASE_URL", postgres_container.get_connection_url(driver=None))
+    db.reset_pool()
+    db.run_migrations()
     monkeypatch.setattr(auth, "_FAILS", {})
     # never write to the real data files from a test
     monkeypatch.setattr(main, "CUSTOM_VENDORS", tmp_path / "custom_vendors.json")
@@ -86,4 +95,6 @@ def api(monkeypatch, tmp_path):
     monkeypatch.setattr(main, "SUGGESTIONS_CACHE", tmp_path / "suggestions_cache.json")
     monkeypatch.setattr(main, "SUGGESTIONS", {})
     monkeypatch.setattr(main, "HISTORY", main._load("history.json"))  # seeded episodes only, not real logged ones
-    return TestClient(main.app)
+    yield TestClient(main.app)
+    with db.pool().connection() as conn:
+        conn.execute("TRUNCATE users, sessions, refresh_tokens, revoked_jwts, login_attempts RESTART IDENTITY CASCADE")

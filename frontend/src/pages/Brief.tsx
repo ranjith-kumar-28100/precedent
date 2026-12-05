@@ -33,7 +33,7 @@ function firstDeal(v: Vendor): Upcoming {
 
 export default function BriefPage() {
   const app = useAppData()
-  const { refreshHealth } = app
+  const { refreshHealth, canAct } = app
   const up = useApi<Upcoming[]>('/upcoming')
   const [sel, setSel] = useState(0)
   const [on, setOn] = useState<Run>(idle)
@@ -81,7 +81,8 @@ export default function BriefPage() {
           <h2 className="text-[13px] font-semibold">Upcoming negotiations</h2>
           <div className="flex items-center gap-3">
             <span className="text-xs text-muted">{deals?.length ?? 0} on the calendar</span>
-            <Button size="sm" onClick={() => { setAdding((a) => !a); setNote(null) }} aria-expanded={adding} aria-controls="add-vendor-panel">
+            <Button size="sm" onClick={() => { setAdding((a) => !a); setNote(null) }} aria-expanded={adding} aria-controls="add-vendor-panel"
+              disabled={!canAct} title={!canAct ? 'Your role can view this, not run it' : undefined}>
               <Plus size={13} />Add vendor
             </Button>
           </div>
@@ -142,8 +143,8 @@ export default function BriefPage() {
               </div>
             </div>
             <div className="flex shrink-0 flex-wrap gap-2">
-              <Button variant="primary" onClick={() => run('both')} disabled={busy}><Play size={14} />Compare memory ON vs OFF</Button>
-              <Button onClick={() => run('on')} disabled={busy}>ON only</Button>
+              <Button variant="primary" onClick={() => run('both')} disabled={busy || !canAct}><Play size={14} />Compare memory ON vs OFF</Button>
+              <Button onClick={() => run('on')} disabled={busy || !canAct}>ON only</Button>
             </div>
           </div>
         </Card>
@@ -378,7 +379,7 @@ function BriefCol({ mode, run, onCite, onRerun }: { mode: 'on' | 'off'; run: Run
 const TACTICS = ['competing_quote', 'multi_year', 'volume_commit', 'quarter_end_timing', 'escalate_to_exec', 'payment_terms']
 
 function OutcomeForm({ vendorId, vendorLabel }: { vendorId: string; vendorLabel: string }) {
-  const { refreshHealth, refreshVendors } = useAppData()
+  const { refreshHealth, refreshVendors, canAct } = useAppData()
   const [open, setOpen] = useState(false)
   const [f, setF] = useState({ tactic_used: 'competing_quote', ask: '15', got: '12', outcome: 'won', notes: '' })
   const [state, setState] = useState<'idle' | 'saving' | 'done' | string>('idle')
@@ -412,7 +413,7 @@ function OutcomeForm({ vendorId, vendorLabel }: { vendorId: string; vendorLabel:
             <textarea className={cx(inputCls, 'h-20 py-2')} placeholder="Who approved, what they said, what moved them…" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
           </Field>
           <div className="flex items-center gap-3 sm:col-span-2 lg:col-span-4">
-            <Button variant="primary" type="submit" disabled={!valid || state === 'saving'}>{state === 'saving' ? 'Retaining…' : 'Retain to memory'}</Button>
+            <Button variant="primary" type="submit" disabled={!valid || state === 'saving' || !canAct}>{state === 'saving' ? 'Retaining…' : 'Retain to memory'}</Button>
             {state === 'done' && <span className="text-xs text-ok">Retained. Hindsight will extract facts and refresh the playbook.</span>}
             {state !== 'idle' && state !== 'saving' && state !== 'done' && <span className="text-xs text-bad">{state}</span>}
             <span className="ml-auto text-2xs text-faint">Uses the LLM for fact extraction</span>

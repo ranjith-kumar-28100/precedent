@@ -1,9 +1,8 @@
-import sqlite3
-import time
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from app import auth, main
+from app import auth, db, main
 
 PW = "correct horse battery"
 
@@ -11,7 +10,7 @@ PW = "correct horse battery"
 @pytest.fixture
 def secured(api, monkeypatch):
     monkeypatch.setenv("AUTH_ENABLED", "1")
-    auth.create_user("ranjith", PW, "Ranjith Kumar G")
+    auth.create_user("ranjith", PW, "Ranjith Kumar G", role="negotiator")
     return api
 
 
@@ -38,7 +37,8 @@ def test_static_ui_stays_public(secured):
 
 def test_login_sets_secure_cookie_and_unlocks_api(secured):
     r = _login(secured)
-    assert r.status_code == 200 and r.json() == {"username": "ranjith", "display_name": "Ranjith Kumar G"}
+    assert r.status_code == 200
+    assert r.json() == {"id": 1, "username": "ranjith", "display_name": "Ranjith Kumar G", "role": "negotiator"}
     cookie = r.headers["set-cookie"].lower()
     assert "httponly" in cookie and "samesite=strict" in cookie and "max-age=28800" in cookie
     assert secured.get("/api/vendors").status_code == 200
@@ -73,18 +73,19 @@ def test_logout_revokes_the_session(secured):
 
 def test_expired_session_is_rejected(secured):
     _login(secured)
-    with sqlite3.connect(auth.db_path()) as c:
-        c.execute("UPDATE sessions SET expires_at = ?", (time.time() - 1,))
+    with db.pool().connection() as conn:
+        conn.execute("UPDATE sessions SET expires_at = %s", (datetime.now(timezone.utc) - timedelta(seconds=1),))
     assert secured.get("/api/vendors").status_code == 401
 
 
 def test_database_never_holds_secrets_in_plain_text(secured):
     _login(secured)
     token = secured.cookies.get(auth.COOKIE)
-    raw = auth.db_path().read_bytes()
-    assert PW.encode() not in raw and token.encode() not in raw
-    with sqlite3.connect(auth.db_path()) as c:
-        assert c.execute("SELECT pw_hash FROM users").fetchone()[0].startswith("scrypt$")
+    with db.pool().connection() as conn:
+        pw_hash = conn.execute("SELECT pw_hash FROM users").fetchone()[0]
+        token_hash = conn.execute("SELECT token_hash FROM sessions").fetchone()[0]
+    assert pw_hash.startswith("scrypt$") and PW not in pw_hash
+    assert token not in token_hash
 
 
 def test_forged_cookie_is_rejected(secured):
@@ -109,6 +110,23 @@ def test_logged_outcome_records_who_signed_in(secured, monkeypatch):
     r = secured.post("/api/outcome", json={"vendor_id": "v05", "tactic_used": "multi_year", "ask_discount": 0.15,
                                            "final_discount": 0.13, "outcome": "won", "notes": "signed"})
     assert r.status_code == 200 and main.HISTORY[-1]["buyer"] == "Ranjith Kumar G"
+
+
+def test_deactivated_user_loses_access_immediately(secured):
+    _login(secured)
+    with db.pool().connection() as conn:
+        conn.execute("UPDATE users SET is_active = FALSE WHERE username = 'ranjith'")
+    assert secured.get("/api/vendors").status_code == 401
+
+
+def test_auth_unreachable_fails_closed(secured, monkeypatch):
+    _login(secured)
+    # Patched inside a nested context so db.pool is restored before the `api` fixture's own teardown
+    # (which truncates tables through db.pool()) runs.
+    with monkeypatch.context() as m:
+        m.setattr(db, "pool", lambda: (_ for _ in ()).throw(RuntimeError("db down")))
+        with pytest.raises(RuntimeError):
+            secured.get("/api/vendors")
 
 
 @pytest.mark.parametrize("user,pw,msg", [("ab", PW, "username"), ("bad name!", PW, "username"), ("nandhini", "short", "at least")])

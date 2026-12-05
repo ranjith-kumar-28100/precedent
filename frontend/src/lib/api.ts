@@ -18,16 +18,18 @@ function detailText(d: unknown): string | null {
   return null
 }
 
-export async function api<T>(path: string, body?: unknown): Promise<T> {
+export async function api<T>(path: string, body?: unknown, method?: 'GET' | 'POST' | 'PATCH'): Promise<T> {
   if (MOCK) return (await import('../mock/mockApi')).mockApi(path, body) as Promise<T>
-  const res = await fetch('/api' + path, body === undefined ? undefined : {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  const m = method ?? (body === undefined ? 'GET' : 'POST')
+  const res = await fetch('/api' + path, m === 'GET' && body === undefined ? undefined : {
+    method: m, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   })
   if (!res.ok) {
     let detail = res.statusText
     try { detail = detailText((await res.json()).detail) ?? detail } catch { /* not JSON */ }
     // a lapsed or revoked session anywhere in the app sends the user back to the sign-in page
     if (res.status === 401 && !path.startsWith('/auth/')) dispatchEvent(new Event('precedent:signed-out'))
+    if (res.status === 403) dispatchEvent(new CustomEvent('precedent:forbidden', { detail: detail }))
     throw new ApiError(`${res.status} on ${path}: ${detail}`, res.status, detail)
   }
   return res.json() as Promise<T>

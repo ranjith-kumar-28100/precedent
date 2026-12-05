@@ -3,6 +3,7 @@ import random
 import threading
 import time
 import uuid
+from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
@@ -11,25 +12,38 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from . import agent, auth, chat as chat_mod, config, llm, memory, sim, suggestions as sugg
+from . import agent, auth, chat as chat_mod, config, db, llm, memory, sim, suggestions as sugg
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Belt-and-suspenders: the CLI bootstrap scripts already run migrations, but a deployment that goes
+    # straight to uvicorn still gets a working schema. Gated on enabled() so AUTH_ENABLED=0 never touches Postgres.
+    if auth.enabled():
+        db.run_migrations()
+    yield
+
 
 # Declares the OAuth2 scheme so /docs shows "Authorize"; the guard middleware below does the actual checking.
 oauth2 = OAuth2PasswordBearer(tokenUrl="/api/auth/token", auto_error=False)
-app = FastAPI(title="Precedent", dependencies=[Depends(oauth2)])
+app = FastAPI(title="Precedent", dependencies=[Depends(oauth2)], lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
-PUBLIC_API = {"/api/auth/login", "/api/auth/logout", "/api/auth/me", "/api/auth/token"}
+PUBLIC_API = {"/api/auth/login", "/api/auth/logout", "/api/auth/me", "/api/auth/token", "/api/auth/refresh"}
 
 
 @app.middleware("http")
 async def guard(request: Request, call_next):
     """With AUTH_ENABLED=1, every /api route except sign-in needs a valid session cookie (or the service token)."""
     request.state.user = None
+    request.state.is_service = False
     path = request.url.path
     if auth.enabled() and path.startswith("/api/") and path not in PUBLIC_API:
         authz = request.headers.get("authorization")
         user = auth.user_for(request.cookies.get(auth.COOKIE)) or auth.user_for_jwt(auth.bearer(authz))
-        if not user and not auth.service_ok(authz):
-            return JSONResponse({"detail": "sign in required"}, status_code=401, headers={"WWW-Authenticate": "Bearer"})
+        if not user:
+            if not auth.service_ok(authz):
+                return JSONResponse({"detail": "sign in required"}, status_code=401, headers={"WWW-Authenticate": "Bearer"})
+            request.state.is_service = True
         request.state.user = user
     resp = await call_next(request)
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -69,14 +83,39 @@ def auth_token(request: Request, form: OAuth2PasswordRequestForm = Depends()):
     if not got:
         raise HTTPException(401, "Invalid username or password.", headers={"WWW-Authenticate": "Bearer"})
     token, ttl = auth.issue_jwt(got[1])
-    return {"access_token": token, "token_type": "bearer", "expires_in": ttl}
+    refresh = auth.issue_refresh_token(got[0])
+    return {"access_token": token, "refresh_token": refresh, "token_type": "bearer", "expires_in": ttl}
+
+
+class RefreshReq(BaseModel):
+    refresh_token: str = Field(min_length=1)
+
+
+@app.post("/api/auth/refresh")
+def auth_refresh(req: RefreshReq):
+    """Rotates a refresh token for a fresh access + refresh token pair; reuse of an already-rotated
+    token revokes the whole chain."""
+    got = auth.rotate_refresh_token(req.refresh_token)
+    if not got:
+        raise HTTPException(401, "Invalid or expired refresh token.")
+    new_refresh, user = got
+    access, ttl = auth.issue_jwt(user)
+    return {"access_token": access, "refresh_token": new_refresh, "token_type": "bearer", "expires_in": ttl}
+
+
+class LogoutReq(BaseModel):
+    refresh_token: str | None = None
 
 
 @app.post("/api/auth/logout")
-def auth_logout(request: Request, response: Response):
-    """Ends the browser session and, if a bearer JWT is sent, revokes it."""
+def auth_logout(request: Request, response: Response, req: LogoutReq | None = None):
+    """Ends the browser session and, if a bearer JWT is sent, revokes it. If the client also sends the
+    refresh token it was issued, revoke that too, so logging out can't be followed by minting fresh
+    access tokens from a refresh token that's still alive."""
     auth.logout(request.cookies.get(auth.COOKIE))
     auth.revoke_jwt(auth.bearer(request.headers.get("authorization")))
+    if req and req.refresh_token:
+        auth.revoke_refresh_token(req.refresh_token)
     response.delete_cookie(auth.COOKIE, path="/")
     return {"signed_out": True}
 
@@ -185,7 +224,7 @@ _ADD_LOCK = threading.Lock()  # concurrent adds must not get the same id
 
 
 @app.post("/api/vendors")
-def add_vendor(req: VendorReq):
+def add_vendor(req: VendorReq, _role=auth.require_role("negotiator", "admin")):
     with _ADD_LOCK:
         return _add_vendor(req)
 
@@ -227,7 +266,7 @@ class BriefReq(BaseModel):
 
 
 @app.post("/api/brief")
-def brief(req: BriefReq):
+def brief(req: BriefReq, _role=auth.require_role("negotiator", "admin")):
     v = vendor_or_404(req.vendor_id)
     try:
         return agent.make_brief(config.BANK_ID, v, req.objective, req.context, req.use_memory)
@@ -246,7 +285,7 @@ class OutcomeReq(BaseModel):
 
 
 @app.post("/api/outcome")
-def outcome(req: OutcomeReq, request: Request):
+def outcome(req: OutcomeReq, request: Request, _role=auth.require_role("negotiator", "admin")):
     from datetime import date
     v = vendor_or_404(req.vendor_id)
     who = getattr(request.state, "user", None)
@@ -270,7 +309,7 @@ class VerifyDraftReq(BaseModel):
 
 
 @app.post("/api/verify/draft")
-def verify_draft(req: VerifyDraftReq):
+def verify_draft(req: VerifyDraftReq, _role=auth.require_role("negotiator", "admin")):
     """Draft (never send) a short email asking the vendor's contact to confirm each claim."""
     v = vendor_or_404(req.vendor_id)
     to = v.get("contact") or "unknown"
@@ -302,7 +341,7 @@ class VerifyConfirmReq(BaseModel):
 
 
 @app.post("/api/verify/confirm")
-def verify_confirm(req: VerifyConfirmReq):
+def verify_confirm(req: VerifyConfirmReq, _role=auth.require_role("negotiator", "admin")):
     """Retain the vendor's answer as a dated, verified memory; the next brief cites it."""
     from datetime import date
     v = vendor_or_404(req.vendor_id)
@@ -335,7 +374,7 @@ class ChatReq(BaseModel):
 
 
 @app.post("/api/chat")
-def chat_endpoint(req: ChatReq):
+def chat_endpoint(req: ChatReq, _role=auth.require_role("negotiator", "admin")):
     if not req.messages or req.messages[-1].role != "user":
         raise HTTPException(400, "last message must be from the user")
     try:
@@ -469,7 +508,7 @@ def _eval_loop(job, job_id, episodes, n_vendors):
 
 
 @app.post("/api/eval/run")
-def eval_run(req: EvalReq):
+def eval_run(req: EvalReq, _role=auth.require_role("negotiator", "admin")):
     job_id = uuid.uuid4().hex[:8]
     if req.fresh and config.env("ALLOW_FRESH_EVAL") != "1":
         if not CACHE.exists():
@@ -528,6 +567,50 @@ def memory_recall(req: RecallReq):
     if req.vendor_id:
         vendor_or_404(req.vendor_id)
     return memory.explore_recall(config.BANK_ID, req.query, req.vendor_id, req.as_of, req.limit)
+
+
+class CreateUserReq(BaseModel):
+    username: str = Field(min_length=3, max_length=40)
+    display_name: str | None = None
+    password: str = Field(min_length=10, max_length=200)
+    role: str = Field(pattern="^(viewer|negotiator|admin)$")
+
+
+class UpdateUserReq(BaseModel):
+    role: str | None = Field(None, pattern="^(viewer|negotiator|admin)$")
+    is_active: bool | None = None
+
+
+@app.get("/api/admin/users")
+def list_users_route(_: None = auth.require_role("admin")):
+    return auth.list_users()
+
+
+@app.post("/api/admin/users")
+def create_user_route(req: CreateUserReq, request: Request, _: None = auth.require_role("admin")):
+    who = getattr(request.state, "user", None)
+    try:
+        auth.create_user(req.username, req.password, req.display_name, req.role,
+                          created_by=who["id"] if who else None)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"created": True}
+
+
+@app.patch("/api/admin/users/{user_id}")
+def update_user_route(user_id: int, req: UpdateUserReq, request: Request, _: None = auth.require_role("admin")):
+    me = request.state.user
+    if me and user_id == me["id"] and (req.role not in (None, "admin") or req.is_active is False):
+        raise HTTPException(400, "you can't demote or deactivate your own account")
+    if auth.user_by_id(user_id) is None:
+        raise HTTPException(404, "unknown user")
+    auth.update_user(user_id, role=req.role, is_active=req.is_active)
+    return {"updated": True}
+
+
+@app.get("/api/admin/logins")
+def recent_logins_route(limit: int = 50, _: None = auth.require_role("admin")):
+    return auth.recent_logins(limit)
 
 
 DIST = config.WEB_DIR / "dist"
