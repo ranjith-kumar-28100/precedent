@@ -36,7 +36,7 @@ flowchart LR
     MM[Mental models<br/>playbook-vendor]
   end
 
-  AzureAgent[Azure OpenAI<br/>gpt-4.1]
+  AzureAgent[Azure OpenAI<br/>gpt-4o-mini]
   AzureMini[Azure OpenAI<br/>gpt-4.1-mini]
 
   UI --> API
@@ -67,7 +67,7 @@ flowchart LR
 sequenceDiagram
   participant U as Dashboard / Band
   participant A as FastAPI
-  participant G as Agent loop (gpt-4.1)
+  participant G as Agent loop (gpt-4o-mini)
   participant M as app/memory.py
   participant H as Hindsight
   participant L as gpt-4.1-mini

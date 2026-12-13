@@ -512,9 +512,68 @@ def chat_suggestions(vendor_id: str | None = None):
 
 # ---- learning-curve evaluation -------------------------------------------------------------
 class EvalReq(BaseModel):
-    episodes: int = 10
-    vendors: int = 3
+    episodes: int = Field(10, ge=1, le=20)
+    vendors: int = Field(3, ge=1, le=12)
     fresh: bool = False  # True only works when ALLOW_FRESH_EVAL=1 (a fresh run costs real money)
+
+
+# Typical tokens for one brief when none has been measured in this process yet (gpt-4.1-class models, observed
+# shape: the memory arm makes ~6 calls with recalled memories in context; the baseline ~3 short calls).
+_BRIEF_DEFAULT = {"memory": {"prompt": 22000, "completion": 1300, "calls": 6},
+                  "baseline": {"prompt": 4500, "completion": 900, "calls": 3}}
+# Hindsight's own model per evaluated memory step: fact extraction + consolidation + playbook refresh after the
+# retain, plus at most one reflect inside the brief. Not metered by this app, so it is an estimate only.
+_HINDSIGHT_PER_STEP = {"prompt": 17000, "completion": 2500}
+_SECONDS = {"memory": 14, "baseline": 5, "retain": 8}
+
+
+def _sim_vendor_ids(n: int) -> list[str]:
+    return [k for k, v in VENDORS.items() if "hidden" in v][:n]
+
+
+def _avg(arm: str) -> tuple[dict, bool]:
+    xs = list(agent.BRIEF_TOKENS[arm])
+    if not xs:
+        return _BRIEF_DEFAULT[arm], False
+    return {k: sum(x[k] for x in xs) / len(xs) for k in ("prompt", "completion", "calls")}, True
+
+
+def _cache_date() -> str | None:
+    """When the published curve was produced (older caches carry no date, so use the file's)."""
+    if not CACHE.exists():
+        return None
+    from datetime import datetime
+    return json.loads(CACHE.read_text()).get("finished_at") or datetime.fromtimestamp(CACHE.stat().st_mtime).isoformat(timespec="seconds")
+
+
+@app.get("/api/eval/estimate")
+def eval_estimate(episodes: int = 10, vendors: int = 3):
+    """What a fresh learning-curve run would cost, before anything is spent. No LLM or Hindsight calls."""
+    episodes, n = max(1, min(20, episodes)), len(_sim_vendor_ids(max(1, min(12, vendors))))
+    steps = episodes * n  # each step = one memory brief + one baseline brief (+ one retain on the memory arm)
+    mem, mem_measured = _avg("memory")
+    base, base_measured = _avg("baseline")
+    a_in, a_out = llm.PRICES["agent"]
+    m_in, m_out = llm.PRICES["mini"]
+    agent_usd = steps * ((mem["prompt"] + base["prompt"]) * a_in + (mem["completion"] + base["completion"]) * a_out) / 1e6
+    hs_usd = steps * (_HINDSIGHT_PER_STEP["prompt"] * m_in + _HINDSIGHT_PER_STEP["completion"] * m_out) / 1e6
+    total = agent_usd + hs_usd
+    left = max(0.0, llm.BUDGET_USD - llm.SPEND["usd"])
+    return {
+        "enabled": config.env("ALLOW_FRESH_EVAL") == "1",
+        "episodes": episodes, "vendors": n, "steps": steps, "briefs": steps * 2,
+        "agent_calls": round(steps * (mem["calls"] + base["calls"])), "retains": steps,
+        "agent": {"model": config.LLM_MODEL, "usd": round(agent_usd, 4), "price_in": a_in, "price_out": a_out,
+                  "tokens_in": round(steps * (mem["prompt"] + base["prompt"])), "tokens_out": round(steps * (mem["completion"] + base["completion"])),
+                  "basis": "measured" if mem_measured and base_measured else "typical"},
+        "hindsight": {"model": config.env("HINDSIGHT_API_LLM_MODEL", "gpt-4.1-mini"), "usd": round(hs_usd, 4), "price_in": m_in, "price_out": m_out},
+        "total_usd": round(total, 2), "low_usd": round(total * 0.6, 2), "high_usd": round(total * 1.8, 2),
+        "minutes": round(steps * sum(_SECONDS.values()) / 60),
+        "budget_left_usd": round(left, 2), "fits_budget": agent_usd * 1.8 <= left,
+        "replaces": _cache_date(),
+        # lets the page pick a run back up after navigating away
+        "running": next((k for k, j in JOBS.items() if j.get("fresh") and j.get("status") == "running"), None),
+    }
 
 
 def _retry(fn, tries=3):
@@ -531,21 +590,33 @@ def _run_eval(job_id: str, episodes: int, n_vendors: int):
     job = JOBS[job_id]
     try:
         _eval_loop(job, job_id, episodes, n_vendors)
+        if job.get("cancel"):
+            job["status"] = "cancelled"  # the published curve stays; what finished is kept in eval_partial.json
+            return
         job["status"], job["progress"] = "done", 1.0
-        CACHE.write_text(json.dumps({"episodes": episodes, "vendors": n_vendors, "series": job["series"]}))
+        from datetime import datetime
+        if CACHE.exists():  # keep the previous run: its figures may be quoted in the README and the deck
+            CACHE.rename(CACHE.with_name(f"eval_cache.{datetime.now():%Y%m%d-%H%M%S}.json"))
+        CACHE.write_text(json.dumps({"episodes": episodes, "vendors": n_vendors, "series": job["series"],
+                                     "model": config.LLM_MODEL, "finished_at": datetime.now().isoformat(timespec="seconds")}))
     except Exception as e:  # never leave a job "running" forever
         job["status"], job["error"] = "error", f"{type(e).__name__}: {e}"
+    finally:
+        job["spend_usd"] = round(llm.SPEND["usd"] - job["spend_start"], 4)
 
 
 def _eval_loop(job, job_id, episodes, n_vendors):
     bank = f"precedent-eval-{job_id}"
     memory.ensure_bank(bank)
-    ids = [k for k, v in VENDORS.items() if "hidden" in v][:n_vendors]  # simulator vendors only
+    ids = _sim_vendor_ids(n_vendors)  # simulator vendors only
     rng = random.Random(7)
     series = job["series"]
     total = episodes * len(ids)
     done = 0
+    job.update(total=total, done=0)
     for ep_i in range(1, episodes + 1):
+        if job.get("cancel"):
+            return
         row = {"memory": [], "baseline": []}
         for vid in ids:
             v = VENDORS[vid]
@@ -563,7 +634,8 @@ def _eval_loop(job, job_id, episodes, n_vendors):
                         "ask_discount": ask, "final_discount": r["final_discount"], "outcome": r["outcome"],
                         "notes": r["notes"]}, v))
             done += 1
-            job["progress"] = done / total
+            job["progress"], job["done"] = done / total, done
+            job["spend_usd"] = round(llm.SPEND["usd"] - job["spend_start"], 4)
         for arm in row:
             series[arm].append({"episode": ep_i,
                                 "savings_pct": round(sum(s for s, _ in row[arm]) / len(row[arm]), 1),
@@ -581,9 +653,22 @@ def eval_run(req: EvalReq, _role=auth.require_role("negotiator", "admin")):
     if not req.fresh and CACHE.exists():
         JOBS[job_id] = {"status": "done", "progress": 1.0, "series": json.loads(CACHE.read_text())["series"]}
         return {"job_id": job_id}
-    JOBS[job_id] = {"status": "running", "progress": 0.0, "series": {"memory": [], "baseline": []}}
+    if any(j.get("status") == "running" and j.get("fresh") for j in JOBS.values()):
+        raise HTTPException(409, "an evaluation is already running")
+    JOBS[job_id] = {"status": "running", "progress": 0.0, "series": {"memory": [], "baseline": []}, "fresh": True,
+                    "spend_start": llm.SPEND["usd"], "spend_usd": 0.0, "started_at": time.time(), "done": 0,
+                    "total": req.episodes * len(_sim_vendor_ids(req.vendors))}
     threading.Thread(target=_run_eval, args=(job_id, req.episodes, req.vendors), daemon=True).start()
     return {"job_id": job_id}
+
+
+@app.post("/api/eval/{job_id}/cancel")
+def eval_cancel(job_id: str, _role=auth.require_role("negotiator", "admin")):
+    """Stops a fresh run after the current step; the published curve is left as it was."""
+    if job_id not in JOBS:
+        raise HTTPException(404, "unknown job")
+    JOBS[job_id]["cancel"] = True
+    return {"ok": True}
 
 
 @app.get("/api/eval/cached")
@@ -600,7 +685,8 @@ def eval_cached():
 def eval_status(job_id: str):
     if job_id not in JOBS:
         raise HTTPException(404, "unknown job")
-    return JOBS[job_id]
+    j = JOBS[job_id]
+    return {k: v for k, v in j.items() if k not in ("spend_start", "cancel")} | {"cancelling": bool(j.get("cancel"))}
 
 
 @app.get("/api/directives")

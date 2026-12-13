@@ -14,6 +14,7 @@ SPEND = {"usd": 0.0, "prompt": 0, "completion": 0}
 _PRICE_IN, _PRICE_OUT = float(config.env("AGENT_PRICE_IN_PER_M", "2.0")), float(config.env("AGENT_PRICE_OUT_PER_M", "8.0"))
 _MINI_IN, _MINI_OUT = float(config.env("MINI_PRICE_IN_PER_M", "0.4")), float(config.env("MINI_PRICE_OUT_PER_M", "1.6"))
 BUDGET_USD = float(config.env("AGENT_BUDGET_USD", "3.0"))
+PRICES = {"agent": (_PRICE_IN, _PRICE_OUT), "mini": (_MINI_IN, _MINI_OUT)}  # per million tokens, used for estimates
 
 
 class BudgetExceeded(RuntimeError):
@@ -88,8 +89,10 @@ def chat_message(messages: list[dict], tools: list[dict] | None = None, *, tempe
             continue
         r.raise_for_status()
         data = r.json()
-        _meter(data.get("usage") or {})
-        return data["choices"][0]["message"]
+        usage = data.get("usage") or {}
+        _meter(usage)
+        # token counts ride along so callers (the brief loop) can measure what one brief costs
+        return data["choices"][0]["message"] | {"_usage": {"prompt": usage.get("prompt_tokens", 0), "completion": usage.get("completion_tokens", 0)}}
     raise RuntimeError("LLM unavailable after retries")
 
 

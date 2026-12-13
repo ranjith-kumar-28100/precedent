@@ -1,8 +1,9 @@
-import { CircleOff, FlaskConical, Info, Lock, Sparkles, Trophy } from 'lucide-react'
+import { CircleOff, FlaskConical, Info, Sparkles, Trophy } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { FreshRunButton, FreshRunPanel, useFreshRun } from '../components/curve/FreshRun'
 import { NegotiationStepper } from '../components/curve/NegotiationStepper'
 import { SavingsChart, type CurveRow } from '../components/curve/SavingsChart'
-import { Button, Card, CardHeader, CountUp, ErrorBanner, GlowStat, Reveal, Skeleton, Spotlight } from '../components/ui'
+import { Card, CardHeader, CountUp, ErrorBanner, GlowStat, Reveal, Skeleton, Spotlight } from '../components/ui'
 import { useApi } from '../lib/hooks'
 import type { EvalResp } from '../lib/types'
 
@@ -23,7 +24,10 @@ export default function Curve() {
   const ev = useApi<EvalResp>('/eval/cached')
   useThemeTick()
   const [pick, setPick] = useState<number | null>(null)
-  const s = ev.data?.series
+  const run = useFreshRun(ev.reload)
+  // While a fresh run is going, the chart follows its partial series as each negotiation round finishes.
+  const live = run.running && run.job && run.job.series.memory.length ? run.job.series : null
+  const s = live ?? ev.data?.series
   // `gap` is stacked on top of the baseline so the band between the two lines can be shaded.
   const rows: CurveRow[] = s ? s.memory.map((m, i) => {
     const off = s.baseline[i]?.savings_pct
@@ -69,7 +73,8 @@ export default function Curve() {
         <Card className="relative overflow-hidden">
           <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-mem/10 blur-3xl" />
           <CardHeader title="Savings captured per negotiation" sub="Mean across vendors, % of each vendor’s best possible discount. Starts from an empty memory bank."
-            right={<span title="A fresh run calls the LLM about 300 times. Disabled in the dashboard to protect the budget."><Button size="sm" disabled><Lock size={12} />Run fresh evaluation</Button></span>} />
+            right={<FreshRunButton run={run} />} />
+          <FreshRunPanel run={run} />
           <div className="relative mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             {gap !== null ? (
               <div className="rise flex flex-wrap items-center gap-x-3 gap-y-1">

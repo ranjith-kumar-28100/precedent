@@ -4,9 +4,9 @@
 
 A buyer-side procurement-negotiation agent that remembers every vendor interaction in Hindsight and gets measurably better at each vendor over time.
 
-![The same agent on the same Kestrel Alloys renewal. Memory OFF: 50% confidence, no evidence, assumes the Sales Manager decides. Memory ON: 98% confidence, 26 cited memories, names the Chief Commercial Officer who approves larger discounts.](assets/brief-memory-off-vs-on.png)
+![The same agent on the same Kestrel Alloys renewal. Memory OFF: 50% confidence, no evidence, assumes the Sales Manager decides. Memory ON: 90% confidence, 10 cited memories, leads with the multi-year commit that worked before, and names the Chief Commercial Officer.](assets/brief-memory-off-vs-on.png)
 
-*Same agent, same model, same prompt, live output. Left: memory OFF, no evidence. Right: memory ON, every claim cites a Hindsight memory and the real approver is named.*
+*Same agent, same model (gpt-4o-mini), same prompt, live output. Left: memory OFF, no evidence, the listed contact assumed to decide. Right: memory ON, 10 cited memories and the Chief Commercial Officer named as the real approver. The opening ask stayed at 18%, and the verify check still flags the approver for confirmation because no single memory states it outright.*
 
 ## The problem
 
@@ -72,17 +72,18 @@ The **Chat** tab (`app/chat.py`, `POST /api/chat`) lets a buyer ask questions ac
 - **Metric.** `savings_pct` = achieved discount as a percentage of the vendor's hidden `floor_discount` (capped at 100), averaged across vendors for each episode index. `won` counts episodes where the discount reached at least 85% of the floor. The two series are plotted memory vs. baseline in the Learning curve tab.
 - **Parameters.** `episodes` and `vendors` (the first N vendors in `vendors.json`); the request defaults are 10 and 3. Results are checkpointed to `data/eval_partial.json` and the finished run is cached in `data/eval_cache.json`.
 
-### Result (one run, 3 simulated vendors x 10 negotiations, cold start)
+### Result (one run, 3 simulated vendors x 10 negotiations, cold start, gpt-4o-mini agent, 5 Dec 2026)
 
 | Negotiation # | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **Memory ON** (% of vendor's best possible discount) | 44.0 | 68.6 | 74.5 | 78.2 | 71.8 | 75.2 | 68.4 | 78.0 | 80.2 | 76.2 |
-| **Memory OFF** | 40.5 | 41.9 | 45.7 | 36.3 | 37.5 | 40.4 | 30.0 | 46.4 | 38.1 | 44.5 |
-| Wins, ON / OFF (of 3 vendors) | 0 / 0 | 1 / 0 | 1 / 0 | 2 / 0 | 2 / 0 | 2 / 0 | 2 / 0 | 2 / 0 | 2 / 0 | 2 / 0 |
+| **Memory ON** (% of vendor's best possible discount) | 44.0 | 86.2 | 90.0 | 93.3 | 87.9 | 89.9 | 90.9 | 91.0 | 92.5 | 89.4 |
+| **Memory OFF** | 40.5 | 41.9 | 45.7 | 41.0 | 44.2 | 40.4 | 43.0 | 46.4 | 42.7 | 44.5 |
+| Wins, ON / OFF (of 3 vendors) | 0 / 0 | 2 / 0 | 2 / 0 | 2 / 0 | 2 / 0 | 2 / 0 | 2 / 0 | 2 / 0 | 2 / 0 | 2 / 0 |
 
-Averaged over the last five negotiations: **75.6% with memory vs 39.9% without**. A "win" means at least 85% of the
+Averaged over the last five negotiations: **90.7% with memory vs 43.4% without** (+47.3 points). A "win" means at least 85% of the
 vendor's maximum possible discount. Both agents start equal; the memory agent finds each vendor's working tactic and
-stops repeating the one that backfires. The baseline never wins.
+stops repeating the one that backfires; it wins two of the three vendors from the second negotiation on. The baseline never wins.
+An earlier run with a gpt-4.1 agent (6 Nov 2026) gave 75.6% vs 39.9%.
 
 **How to read this honestly**
 - It is a simulator I wrote, with hidden per-vendor profiles. It shows the mechanism works, not real-world savings.
@@ -119,16 +120,16 @@ Logging an outcome through Ledger and then asking Negotiator for a new brief clo
 
 ## Architecture
 
-![Precedent architecture: the buyer uses the React dashboard or Band chat agents; the FastAPI service runs a GPT-4.1 tool-calling negotiation agent; the agent's memory tools retain, recall and reflect through Hindsight, which extracts facts, recalls across four channels, writes versioned vendor playbooks and applies directives; outcomes flow back into memory in a learning loop.](assets/architecture.png)
+![Precedent architecture: the buyer uses the React dashboard or Band chat agents; the FastAPI service runs a GPT-4o-mini tool-calling negotiation agent; the agent's memory tools retain, recall and reflect through Hindsight, which extracts facts, recalls across four channels, writes versioned vendor playbooks and applies directives; outcomes flow back into memory in a learning loop.](assets/architecture.png)
 
 **Read it left to right, in four steps.**
 
 1. **Ask.** A buyer opens a deal in the dashboard (or asks the Negotiator in Band) and requests a brief.
-2. **Investigate.** The API runs a GPT-4.1 tool-calling agent. It starts with `tactic_scoreboard` (wins and losses counted in code from structured metadata, so the model can't miscount), then pulls evidence with `recall_memory`, reads the vendor's playbook, and optionally reflects. Market benchmarks give a real price baseline.
+2. **Investigate.** The API runs a GPT-4o-mini tool-calling agent. It starts with `tactic_scoreboard` (wins and losses counted in code from structured metadata, so the model can't miscount), then pulls evidence with `recall_memory`, reads the vendor's playbook, and optionally reflects. Market benchmarks give a real price baseline.
 3. **Remember.** Every memory call goes to the open-source Hindsight server. It turns raw notes into dated facts and entities, recalls across four channels (semantic, keyword, graph, temporal) with reranking, consolidates facts into observations, keeps a self-written playbook per vendor with its full version history, and applies directives we stored in the bank. Each memory is tagged by vendor, so vendors never mix.
 4. **Learn.** The brief comes back with every claim cited, and any stale or uncited claim is flagged under *Needs verification*. After the deal, the buyer logs the outcome, pastes a call transcript, saves a vendor's confirmation, or adds a new vendor. Each one is retained, and Hindsight rewrites that vendor's playbook. The next brief starts from there.
 
-Two models with two jobs: GPT-4.1 reasons for the agent; GPT-4.1-mini runs Hindsight's background extraction and consolidation (and drafts suggested chat questions for vendors with no history).
+Two models with two jobs: GPT-4o-mini reasons for the agent; GPT-4.1-mini runs Hindsight's background extraction and consolidation (and drafts suggested chat questions for vendors with no history).
 
 **How one brief is built.** With memory OFF, the memory tools are not registered, so only the first and last steps happen.
 
@@ -136,7 +137,7 @@ Two models with two jobs: GPT-4.1 reasons for the agent; GPT-4.1-mini runs Hinds
 sequenceDiagram
   autonumber
   participant UI as Dashboard
-  participant A as Agent (gpt-4.1)
+  participant A as Agent (gpt-4o-mini)
   participant H as Hindsight
   UI->>A: POST /api/brief (vendor, objective)
   A->>H: tactic_scoreboard: recall with metadata
@@ -174,7 +175,7 @@ Seeding makes one retain call per episode and Hindsight does LLM extraction for 
 
 Two separate models, both Azure OpenAI deployments (v1 endpoint), set in `.env`:
 
-- `LLM_MODEL`, `LLM_BASE_URL`, `LLM_API_KEY`: the agent, **gpt-4.1**. It drives the tool loop and writes the brief, where reasoning quality and reliable tool calling matter.
+- `LLM_MODEL`, `LLM_BASE_URL`, `LLM_API_KEY`: the agent, **gpt-4o-mini**. It drives the tool loop and writes the brief. It is roughly 13x cheaper per token than gpt-4.1, and in the simulator it learned the vendors as well as gpt-4.1 did (see Result above). Set `AGENT_PRICE_IN_PER_M` / `AGENT_PRICE_OUT_PER_M` to its prices so the spend meter and the fresh-evaluation estimate are right.
 - `HINDSIGHT_API_LLM_*`: Hindsight's background work, **gpt-4.1-mini**: fact extraction on retain, observation consolidation, mental-model refresh. It runs on every retained episode and every consolidation, so a cheaper, faster model keeps seeding and the eval affordable. `HINDSIGHT_API_LLM_MAX_CONCURRENT` and `_MAX_RETRIES` help with rate limits.
 - `HINDSIGHT_URL`, `HINDSIGHT_BANK_ID`: where the server is and which bank the app uses (default `precedent-procurement`).
 

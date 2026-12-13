@@ -4,6 +4,7 @@ The model decides what to look up (recall, playbook, reflect, market data) and w
 evidence to submit a brief. Memory ON/OFF changes only which tools exist, so the comparison is fair:
 the baseline agent has the same model, prompt and loop but no memory tools."""
 import json
+from collections import deque
 import re
 import time
 from dataclasses import dataclass, field
@@ -191,8 +192,13 @@ def verification_net(run: Run, today: date | None = None) -> None:
                    "ask": f"Who at {run.vendor.get('name', 'your company')} approves a discount of this size today?"})
 
 
+# Token use of recent briefs, per arm, so a fresh evaluation can be priced from real runs instead of guesses.
+BRIEF_TOKENS: dict[str, deque] = {"memory": deque(maxlen=40), "baseline": deque(maxlen=40)}
+
+
 def make_brief(bank_id: str, vendor: dict, objective: str, context: str = "", use_memory: bool = True) -> dict:
     t0 = time.time()
+    used = {"prompt": 0, "completion": 0, "calls": 0}
     run = Run(bank_id=bank_id, vendor=vendor)
     registry = {**(MEMORY_TOOLS if use_memory else {}), **BASE_TOOLS}
     specs = [spec for spec, _ in registry.values()]
@@ -206,6 +212,8 @@ def make_brief(bank_id: str, vendor: dict, objective: str, context: str = "", us
         if forced:
             messages.append({"role": "user", "content": "Out of time: call submit_brief now with what you have."})
         msg = llm.chat_message(messages, specs)
+        u = msg.get("_usage") or {}
+        used["prompt"] += u.get("prompt", 0); used["completion"] += u.get("completion", 0); used["calls"] += 1
         calls = msg.get("tool_calls") or []
         messages.append({k: v for k, v in msg.items() if k in ("role", "content", "tool_calls")} | {"role": "assistant"})
         if not calls:
@@ -228,5 +236,6 @@ def make_brief(bank_id: str, vendor: dict, objective: str, context: str = "", us
                      "recommended_opening_ask_pct": 10.0, "watch_outs": [],
                      "tactics": [{"tactic": "competing_quote", "why": "Fallback default.", "confidence": 0.1}]}
     verification_net(run)
+    BRIEF_TOKENS["memory" if use_memory else "baseline"].append(used)
     return {"vendor_id": vendor["id"], "use_memory": use_memory, "brief": run.brief, "citations": run.citations,
             "trace": run.trace, "latency_ms": int((time.time() - t0) * 1000)}

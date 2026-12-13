@@ -348,12 +348,16 @@ export async function mockApi(path: string, body?: any): Promise<unknown> {
   switch (true) {
     case path === '/auth/me': return { auth_enabled: false, user: null }
     case path === '/health':
-      return { hindsight: true, llm: 'gpt-4.1 (mock)', llm_calls: 0, agent_spend_usd: 0, agent_budget_usd: 3, bank_id: 'precedent-procurement', ledger_counts: counts(),
+      return { hindsight: true, llm: 'gpt-4o-mini (mock)', llm_calls: 0, agent_spend_usd: 0, agent_budget_usd: 3, bank_id: 'precedent-procurement', ledger_counts: counts(),
         bank_stats: { documents: 61 + counts().retain, memories: 344, observations: 157, reflect: 45 + counts().reflect } }
     case path === '/vendors': return body === undefined ? VENDORS.map((v) => ({ ...v })) : addVendor(body)
     case path === '/upcoming': return UPCOMING
     case path === '/overview': return overview()
     case path === '/eval/cached': return { ...EVAL, status: 'done' }
+    case path.startsWith('/eval/estimate'): return evalEstimate(path)
+    case path === '/eval/run': return evalStart(body)
+    case /^\/eval\/[^/]+\/cancel$/.test(path): { const j = MOCK_JOBS.get(path.split('/')[2]); if (j) j.cancel = true; return { ok: true } }
+    case /^\/eval\/[^/]+$/.test(path): return evalJob(path.split('/')[2])
     case path.startsWith('/ledger'): return { counts: counts(), ops: OPS.slice(0, 100) }
     case path === '/brief':
       await sleep(body.use_memory ? 1400 : 800)
@@ -409,4 +413,39 @@ export async function mockApi(path: string, body?: any): Promise<unknown> {
     }
   }
   throw new Error('mock: unknown endpoint ' + path)
+}
+
+
+// ---- fresh learning-curve run (mock): same estimate maths as the server, and a job that replays the cached curve ----
+type MockJob = { started: number; total: number; episodes: number; vendors: number; cancel?: boolean; cancelledAt?: number }
+const MOCK_JOBS = new Map<string, MockJob>()
+function evalEstimate(path: string) {
+  const q = new URLSearchParams(path.split('?')[1] ?? '')
+  const episodes = Math.max(1, Math.min(20, +(q.get('episodes') ?? 10))), vendors = Math.max(1, Math.min(3, +(q.get('vendors') ?? 3)))
+  const steps = episodes * vendors
+  const agentIn = steps * 26500, agentOut = steps * 2200
+  const agent = (agentIn * 0.15 + agentOut * 0.6) / 1e6, hs = steps * (17000 * 0.4 + 2500 * 1.6) / 1e6, total = agent + hs
+  const running = [...MOCK_JOBS.entries()].find(([, j]) => evalJob('', j).status === 'running')?.[0] ?? null
+  return { enabled: true, episodes, vendors, steps, briefs: steps * 2, agent_calls: steps * 9, retains: steps,
+    agent: { model: 'gpt-4o-mini (mock)', usd: +agent.toFixed(4), price_in: 0.15, price_out: 0.6, tokens_in: agentIn, tokens_out: agentOut, basis: 'typical' },
+    hindsight: { model: 'gpt-4.1-mini', usd: +hs.toFixed(4), price_in: 0.4, price_out: 1.6 },
+    total_usd: +total.toFixed(2), low_usd: +(total * 0.6).toFixed(2), high_usd: +(total * 1.8).toFixed(2),
+    minutes: Math.round(steps * 27 / 60), budget_left_usd: 3, fits_budget: true, replaces: '2026-11-06T16:31:00', running }
+}
+function evalStart(body: any) {
+  const id = Math.random().toString(16).slice(2, 10)
+  const episodes = body?.episodes ?? 10, vendors = body?.vendors ?? 3
+  MOCK_JOBS.set(id, { started: Date.now(), total: episodes * vendors, episodes, vendors })
+  return { job_id: id }
+}
+function evalJob(id: string, j = MOCK_JOBS.get(id)) {
+  if (!j) throw new Error('unknown job')
+  const perStep = 600 // a whole mock run takes total × 0.6 s
+  if (j.cancel && !j.cancelledAt) j.cancelledAt = Date.now()
+  const end = j.cancelledAt ?? Date.now()
+  const done = Math.min(j.total, Math.floor((end - j.started) / perStep))
+  const rounds = Math.floor(done / j.vendors)
+  const status = j.cancelledAt ? 'cancelled' : done >= j.total ? 'done' : 'running'
+  const series = { memory: EVAL.series.memory.slice(0, Math.min(rounds, j.episodes)), baseline: EVAL.series.baseline.slice(0, Math.min(rounds, j.episodes)) }
+  return { status, progress: done / j.total, done, total: j.total, spend_usd: +(done * 0.0058).toFixed(4), started_at: j.started / 1000, series, cancelling: false }
 }

@@ -54,3 +54,14 @@ export type Overview = {
   months: { month: string; won: number; partial: number; lost: number; avg_discount: number }[]
   due: { vendor_id: string; name: string; objective: string; deadline: string }[]
 }
+export type EvalEstimate = {
+  enabled: boolean; episodes: number; vendors: number; steps: number; briefs: number; agent_calls: number; retains: number
+  agent: { model: string; usd: number; price_in: number; price_out: number; tokens_in: number; tokens_out: number; basis: 'measured' | 'typical' }
+  hindsight: { model: string; usd: number; price_in: number; price_out: number }
+  total_usd: number; low_usd: number; high_usd: number; minutes: number; budget_left_usd: number; fits_budget: boolean
+  replaces: string | null; running: string | null
+}
+export type EvalJob = {
+  status: 'running' | 'done' | 'error' | 'cancelled'; progress: number; done?: number; total?: number; spend_usd?: number
+  started_at?: number; error?: string; cancelling?: boolean; series: { memory: EvalPoint[]; baseline: EvalPoint[] }
+}
