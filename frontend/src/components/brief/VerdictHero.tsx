@@ -40,10 +40,13 @@ export function VerdictHero({ on, off, listPrice, onEvidence }: { on: BriefResp;
             </div>
             <div className="mt-3 text-[13px] font-medium text-muted">Opening ask, % off list</div>
             <div className="num mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
-              <span className="font-display text-[32px] font-semibold tracking-tight text-faint line-through decoration-2 sm:text-[40px]" aria-label={`without memory ${a}%`}>{a}%</span>
-              <ArrowRight size={28} className="text-mem2" aria-hidden />
+              {a !== b && (<>
+                <span className="font-display text-[32px] font-semibold tracking-tight text-faint line-through decoration-2 sm:text-[40px]" aria-label={`without memory ${a}%`}>{a}%</span>
+                <ArrowRight size={28} className="text-mem2" aria-hidden />
+              </>)}
               <span className="text-gradient-mem font-display text-[56px] font-bold leading-[0.95] tracking-tighter drop-shadow-[0_0_24px_rgb(var(--mem)/.35)] sm:text-[72px]"
                 aria-label={`with memory ${b}%`}><CountUp value={b} />%</span>
+              {a === b && <span className="rounded-full border border-line bg-subtle/70 px-2.5 py-1 text-xs font-medium text-muted">same as without memory</span>}
             </div>
             <p className="mt-4 max-w-xl text-[14.5px] leading-6 text-fg/90">
               {extra > 0

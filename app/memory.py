@@ -118,7 +118,11 @@ class _Tracked:
                 entry.update(ok=True, error=None)
                 return out
             except Exception as e:
-                entry.update(ok=False, error=f"{type(e).__name__}: {str(e)[:160]}")
+                if name.startswith("create_") and getattr(e, "status", None) == 409:
+                    # "already exists": callers like ensure_playbook expect this, so it's not a failure
+                    entry.update(ok=True, error=None, detail=f"{entry['detail']} (already exists)")
+                else:
+                    entry.update(ok=False, error=f"{type(e).__name__}: {str(e)[:160]}")
                 raise
             finally:
                 entry["ms"] = int((time.perf_counter() - t0) * 1000)

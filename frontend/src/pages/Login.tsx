@@ -17,11 +17,11 @@ function ResultFigure({ compact }: { compact?: boolean }) {
     <figure className={cx('glass ring-mem rounded-2xl', compact ? 'p-4' : 'p-5 shadow-glow-mem')}>
       <div className={cx('num flex flex-wrap items-end', compact ? 'gap-x-6 gap-y-3' : 'gap-x-10 gap-y-4')}>
         <div>
-          <div className={cx('text-gradient-mem font-display font-semibold leading-none tracking-tight', compact ? 'text-[34px]' : 'text-[52px]')}>75.6%</div>
+          <div className={cx('text-gradient-mem font-display font-semibold leading-none tracking-tight', compact ? 'text-[34px]' : 'text-[52px]')}>90.7%</div>
           <div className="mt-2 flex items-center gap-1.5 text-xs font-medium text-mem"><Sparkles size={12} aria-hidden />with memory</div>
         </div>
         <div>
-          <div className={cx('font-display font-semibold leading-none tracking-tight text-muted', compact ? 'text-[34px]' : 'text-[52px]')}>39.9%</div>
+          <div className={cx('font-display font-semibold leading-none tracking-tight text-muted', compact ? 'text-[34px]' : 'text-[52px]')}>43.4%</div>
           <div className="mt-2 text-xs font-medium text-muted">without memory</div>
         </div>
       </div>

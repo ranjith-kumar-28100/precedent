@@ -72,3 +72,24 @@ def test_bank_stats_is_none_when_hindsight_down(monkeypatch):
     monkeypatch.setitem(memory._STATS, "at", 0.0)
     monkeypatch.setitem(memory._STATS, "bank", None)
     assert memory.bank_stats("b") is None  # offline fixture makes httpx.get raise
+
+
+def test_ledger_treats_create_conflict_as_ok():
+    """ensure_playbook calls create_mental_model every time and ignores 409; the ledger must not show it as failed."""
+    from app import memory
+
+    class Conflict(Exception):
+        status = 409
+
+    class Inner:
+        def create_mental_model(self, **kw):
+            raise Conflict("(409) Reason: Conflict")
+
+    memory.LEDGER.clear()
+    tracked = memory._Tracked(Inner())
+    try:
+        tracked.create_mental_model(bank_id="b", id="playbook-v01", name="x", source_query="q", tags=["vendor:v01"])
+    except Conflict:
+        pass
+    e = memory.LEDGER[-1]
+    assert e["ok"] is True and e["error"] is None and "already exists" in e["detail"]
