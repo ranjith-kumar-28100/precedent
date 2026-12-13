@@ -18,3 +18,6 @@ data/suggestions_cache.json
 data/suggestions_cache.json.tmp
 data/precedent.db
 data/precedent.db-*
+
+# graphify knowledge-graph output (local analysis, not part of the project)
+graphify-out/
