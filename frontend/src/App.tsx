@@ -1,3 +1,4 @@
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Layout, NAV, type Route } from './components/Layout'
 import { AppCtx, useApi } from './lib/hooks'
@@ -10,12 +11,13 @@ import BriefPage from './pages/Brief'
 import Chat from './pages/Chat'
 import Curve from './pages/Curve'
 import Explorer from './pages/Explorer'
+import Home from './pages/Home'
 import VendorMemory from './pages/VendorMemory'
 import Users from './pages/Users'
 
 const routeFromHash = (): Route => {
   const h = location.hash.slice(1) as Route
-  return NAV.some((n) => n.id === h) ? h : 'brief'
+  return NAV.some((n) => n.id === h) ? h : 'home'
 }
 
 /** Checks the session first; the app (and its data requests) only mounts once signed in, or when sign-in is off. */
@@ -48,6 +50,7 @@ function Shell({ user, signOut }: { user: AuthUser | null; signOut?: () => void 
     return () => removeEventListener('hashchange', on)
   }, [])
   const go = useCallback((r: Route) => setRoute(r), [])
+  const still = useReducedMotion()
   useEffect(() => { window.scrollTo(0, 0) }, [route])
 
   const [forbidden, setForbidden] = useState<string | null>(null)
@@ -80,13 +83,19 @@ function Shell({ user, signOut }: { user: AuthUser | null; signOut?: () => void 
     <AppCtx.Provider value={ctx}>
       <Layout route={route} go={go}>
         {forbidden && <ErrorBanner error={forbidden} onRetry={() => setForbidden(null)} />}
-        {route === 'brief' && <BriefPage />}
-        {route === 'vendor' && <VendorMemory />}
-        {route === 'explorer' && <Explorer />}
-        {route === 'chat' && <Chat />}
-        {route === 'curve' && <Curve />}
-        {route === 'activity' && <Activity />}
-        {route === 'users' && <Users />}
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div key={route} initial={still ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={still ? undefined : { opacity: 0, y: -6 }}
+            transition={{ duration: 0.28, ease: [0.2, 0.7, 0.2, 1] }}>
+            {route === 'home' && <Home go={go} />}
+            {route === 'brief' && <BriefPage />}
+            {route === 'vendor' && <VendorMemory />}
+            {route === 'explorer' && <Explorer />}
+            {route === 'chat' && <Chat />}
+            {route === 'curve' && <Curve />}
+            {route === 'activity' && <Activity />}
+            {route === 'users' && <Users />}
+          </motion.div>
+        </AnimatePresence>
       </Layout>
     </AppCtx.Provider>
   )

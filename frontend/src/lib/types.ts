@@ -42,3 +42,15 @@ export type EvalPoint = { episode: number; savings_pct: number; won: number | bo
 export type EvalResp = { status: string; episodes?: number; vendors?: number; series: { memory: EvalPoint[]; baseline: EvalPoint[] } }
 export type NewVendor = { name: string; category: string; contact?: string; list_price_usd_annual: number; notes?: string }
 export type Suggestions = { vendor_id: string | null; questions: string[]; source: 'history' | 'llm' | 'default' }
+export type OverviewVendor = {
+  id: string; name: string; category: string; episodes: number; wins: number; win_rate: number; best_discount: number
+  last_date: string | null; best_tactic: string | null; avoid_tactic: string | null; list_price_usd_annual: number
+}
+export type Overview = {
+  totals: { episodes: number; vendors: number; wins: number; partial: number; lost: number; win_rate: number; median_discount: number; best_discount: number }
+  vendors: OverviewVendor[]
+  tactics: string[]
+  grid: { vendor_id: string; tactic: string; tries: number; wins: number; lost: number; best: number }[]
+  months: { month: string; won: number; partial: number; lost: number; avg_discount: number }[]
+  due: { vendor_id: string; name: string; objective: string; deadline: string }[]
+}

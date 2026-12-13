@@ -258,6 +258,70 @@ def upcoming():
     return UPCOMING + extra
 
 
+def _tactic_picks(eps: list[dict]) -> tuple[str | None, str | None]:
+    """best = most wins (tie: higher best discount among wins); avoid = >=1 loss and 0 wins (most losses first)."""
+    by: dict[str, dict] = {}
+    for e in eps:
+        r = by.setdefault(e["tactic_used"], {"wins": 0, "lost": 0, "best_win": 0.0})
+        if e["outcome"] == "won":
+            r["wins"] += 1
+            r["best_win"] = max(r["best_win"], e["final_discount"])
+        elif e["outcome"] == "lost":
+            r["lost"] += 1
+    won = sorted((t for t, r in by.items() if r["wins"]), key=lambda t: (-by[t]["wins"], -by[t]["best_win"], t))
+    bad = sorted((t for t, r in by.items() if r["lost"] and not r["wins"]), key=lambda t: (-by[t]["lost"], t))
+    return (won[0] if won else None), (bad[0] if bad else None)
+
+
+@app.get("/api/overview")
+def overview():
+    """Everything the Home page needs, computed from the episode log: no Hindsight or LLM calls."""
+    from statistics import median
+    eps = list(HISTORY)
+    count = lambda xs, o: sum(1 for e in xs if e["outcome"] == o)  # noqa: E731
+    wins, partial, lost = count(eps, "won"), count(eps, "partial"), count(eps, "lost")
+    discounts = [e["final_discount"] for e in eps]
+    totals = {"episodes": len(eps), "vendors": len(VENDORS), "wins": wins, "partial": partial, "lost": lost,
+              "win_rate": round(wins / len(eps), 4) if eps else 0.0,
+              "median_discount": round(median(discounts), 4) if discounts else 0.0,
+              "best_discount": max(discounts, default=0.0)}
+
+    vendor_rows = []
+    for v in VENDORS.values():
+        mine = sorted((e for e in eps if e["vendor_id"] == v["id"]), key=lambda e: e["date"])
+        w = count(mine, "won")
+        best, avoid = _tactic_picks(mine)
+        p = public(v)
+        vendor_rows.append({"id": p["id"], "name": p["name"], "category": p["category"], "episodes": len(mine), "wins": w,
+                            "win_rate": round(w / len(mine), 4) if mine else 0.0,
+                            "best_discount": max((e["final_discount"] for e in mine), default=0.0),
+                            "last_date": mine[-1]["date"] if mine else None, "best_tactic": best, "avoid_tactic": avoid,
+                            "list_price_usd_annual": p["list_price_usd_annual"]})
+
+    tactics = sorted({e["tactic_used"] for e in eps})
+    cells: dict[tuple[str, str], dict] = {}
+    for e in eps:
+        c = cells.setdefault((e["vendor_id"], e["tactic_used"]),
+                             {"vendor_id": e["vendor_id"], "tactic": e["tactic_used"], "tries": 0, "wins": 0, "lost": 0, "best": 0.0})
+        c["tries"] += 1
+        c["wins"] += e["outcome"] == "won"
+        c["lost"] += e["outcome"] == "lost"
+        c["best"] = max(c["best"], e["final_discount"])
+
+    by_month: dict[str, list[dict]] = {}
+    for e in eps:
+        by_month.setdefault(e["date"][:7], []).append(e)
+    months = [{"month": m, "won": count(xs, "won"), "partial": count(xs, "partial"), "lost": count(xs, "lost"),
+               "avg_discount": round(sum(x["final_discount"] for x in xs) / len(xs), 4)}
+              for m, xs in sorted(by_month.items())]
+
+    due = sorted(({"vendor_id": u["vendor_id"], "name": VENDORS[u["vendor_id"]]["name"] if u["vendor_id"] in VENDORS else u["vendor_id"],
+                   "objective": u["objective"], "deadline": u["deadline"]} for u in upcoming()),
+                 key=lambda d: d["deadline"])
+    return {"totals": totals, "vendors": vendor_rows, "tactics": tactics, "grid": list(cells.values()),
+            "months": months, "due": due}
+
+
 class BriefReq(BaseModel):
     vendor_id: str
     objective: str
